@@ -213,6 +213,29 @@ Da *Oggi* (sotto il calendario), dalla pagina *Progressi* e dal riquadro *Il per
 
 Nel riepilogo di fine seduta, *Ho ancora tempo: aggiungi esercizi*. Si dichiara quanto tempo resta (5, 10 o 15 minuti) e l'app propone quattro esercizi sui **gruppi più indietro** rispetto al volume previsto per la settimana, con le serie che stanno davvero in quei minuti (tempo di preparazione compreso). Toccandone uno si torna nella seduta, che riprende da quell'esercizio e si chiude normalmente.
 
+### Indice dei progressi, sintesi della settimana, motivo del carico in evidenza (9.14)
+
+- **Linea dei progressi coerente con le stelle.** Prima la linea sceglieva la grandezza seduta per seduta: massimale stimato fino a 15 ripetizioni, oltre il solo numero di ripetizioni. In più usava i totali e collegava sedute con obiettivi diversi. Le stelle invece confrontano per serie, sulla stessa grandezza, e con il carico proposto quando l'obiettivo cambia. Risultato: 5 stelle e linea in discesa (scrollate ed estensioni dei polsi oltre le 15 ripetizioni). Nello storico fino al 13/11 c'erano 10 valutazioni su 59 in contrasto con la linea.
+  - Ora la linea è un **indice dei progressi**: parte da 100 e a ogni seduta sale o scende del rapporto calcolato dalla valutazione (`rateRatio`, annotato in ogni registrazione). Con 4-5 stelle sale, con 1-2 scende; un singolo passo è limitato a ±35%. Nel dettaglio dell'esercizio restano carichi e massimale stimato seduta per seduta. Anche la tendenza in Progressi («in crescita / stabili / in calo») usa l'indice. Sullo storico reale: 0 contrasti su 59.
+  - Testo delle stelle: quando il confronto passa dal carico proposto per l'obiettivo di oggi dice «rispetto a quanto proposto per oggi». Prima scriveva «+5% rispetto alla volta scorsa» anche quando il massimale stimato era sceso.
+  - Esercizi a tempo con obiettivo diverso (dal test di sospensione alle serie da 20 s): chi tiene i secondi chiesti è in linea. Dalla 9.14 le registrazioni a tempo annotano i secondi chiesti (`holdTarget`).
+  - Ricalcolo una tantum di stelle e testi (`S.ratingsRev` 13): tocca solo il giudizio, nessuna registrazione cancellata.
+  - Regola operativa dell'app.
+- **Sintesi di fine settimana.** Quando tutte le sedute della settimana risultano fatte, segnate come svolte o saltate, compresa l'uscita in MTB della domenica se è nel piano, il riepilogo si apre una volta. In cima c'è una sintesi in tre parti:
+  - **risultati**: sedute per tipo, uscita, minuti aerobici, stelle, record, mobilità breve;
+  - **lacune**: sedute saltate o interrotte, aerobico sotto 150, gruppi sotto soglia, dolore in aumento, esercizi più difficili del previsto;
+  - **andamento del piano**: giudizio sulla costanza, indice dei progressi delle ultime 8 settimane, trazioni, Spartan, fase, consiglio per la prossima settimana.
+  
+  Con l'uscita della domenica ancora da fare la sintesi aspetta. Settimane chiuse da più di 9 giorni non aprono il pop-up.
+- **Motivo del carico in evidenza.** Quando il carico proposto è volutamente diverso dall'ultima volta, un'etichetta nella pagina Oggi («⚡ Esplosività: carico moderato di proposito», «↕ Più ripetizioni, carico più basso»…) e un riquadro sotto il nome dell'esercizio in seduta ne dicono il motivo: esplosività (ACSM 2026: carichi moderati, ogni ripetizione alla massima velocità), ripetizioni diverse con carico ricalcolato, dolore, scarico.
+- **Dagli screenshot dell'utente (22/11):**
+  - *Leg press 90 → 80 kg*: non era l'esplosività. Il calcolo per 8 ripetizioni dava 90 kg, ridotti del 10% per il ginocchio (4/10 l'ultima volta). Il testo metteva la riduzione prima del calcolo e finiva su «→ 90 kg». Ora c'è prima il calcolo, poi il dolore con il valore finale («da 90 a 80 kg»), e il riquadro in evidenza dice «Carico alleggerito per il ginocchio: il calcolo darebbe 90 kg; per il dolore si scende a 80 kg».
+  - *Estensioni dei polsi 2×24 a 4 kg con 20 prescritte*, dopo 3×18 a 6 kg con 15: 3 stelle invece di «sopra il previsto». La correzione per le ripetizioni prescritte diverse valeva solo sulle ripetizioni, non sul lavoro per serie, quindi il carico abbassato dall'app stessa contava come calo. Ora, se il carico è sceso al massimo di quanto indica Epley per le ripetizioni nuove più un passo dell'attrezzo, il confronto è con l'obiettivo: 4 stelle. Con un carico sceso oltre, resta il confronto sul lavoro. Ricalcolo una tantum `S.ratingsRev` 13.
+  - *Scrollate 2×20 con 5 stelle e linea in discesa*: metriche mescolate (vedi sopra), risolto dall'indice dei progressi.
+  - Indice: con 3 stelle («in linea») la linea resta quasi piatta (±2%).
+- Formato «ripetizioni×carico» anche nella riga «Ultima volta» della seduta.
+- Nuove prove `t914a.mjs`, `t914b.mjs`, `t914c.mjs`.
+
 ### Allungamenti al termine dell'uscita in MTB e delle alternative (9.13)
 
 - Nella pagina dell'uscita c'è un nuovo riquadro, «Al termine: allungamenti», con una seduta di allungamenti statici da 10 o 15 minuti (la scelta resta memorizzata). Gli esercizi cambiano con l'attività scelta:

@@ -738,6 +738,8 @@ body.in-session.mini-on #view-session{padding-bottom:176px}
 #view-session.review #swapBtn,#view-session.review #orderBtn,#view-session.review #postponeBtn,
 #view-session.review #abortBtn,#view-session.review .lasttime{display:none}
 .plan .sugline b{display:inline;font-size:inherit;font-weight:700}
+.plan .loadwhy{display:block;margin-top:4px;padding:2px 8px;border-radius:8px;background:rgba(45,212,191,.12);color:var(--teal, #2DD4BF);font-weight:600;width:fit-content}
+.loadwhybox{border-left:3px solid var(--teal, #2DD4BF)}
 
 /* (7S 4) pop-up «App aggiornata» */
 .updcheer h2{font-size:25px;line-height:1.2}
