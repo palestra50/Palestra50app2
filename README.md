@@ -213,6 +213,49 @@ Da *Oggi* (sotto il calendario), dalla pagina *Progressi* e dal riquadro *Il per
 
 Nel riepilogo di fine seduta, *Ho ancora tempo: aggiungi esercizi*. Si dichiara quanto tempo resta (5, 10 o 15 minuti) e l'app propone quattro esercizi sui **gruppi più indietro** rispetto al volume previsto per la settimana, con le serie che stanno davvero in quei minuti (tempo di preparazione compreso). Toccandone uno si torna nella seduta, che riprende da quell'esercizio e si chiude normalmente.
 
+### Verifica completa sul backup del 22/11 (9.17)
+
+Verifica fatta con `audit.mjs`/`audit2.mjs` sul backup reale (406 registrazioni, 84 valutazioni), in palestra e a casa. Controllati:
+- stelle e indice: nessun contrasto;
+- testi delle stelle contro i numeri;
+- sedute oltre l'obiettivo con 3 stelle o meno, obiettivo raggiunto con 1-2 stelle, sotto l'obiettivo con 4-5 stelle;
+- carichi proposti nelle prossime due settimane: più bassi senza spiegazione, ripetizioni molto sotto quelle fatte, carichi non disponibili, 2-for-2 non applicato;
+- durata delle sedute;
+- integrità dei dati.
+
+Correzioni:
+- **Salto di carico che era una taratura**: con il carico ben sopra quello proposto e ripetizioni oltre l'obiettivo di almeno 2 anche nella serie più pesante, la valutazione non si ferma più a 3 stelle. Casi reali: spinta 10×16 kg con 5 previste, bulgaro 15×14 kg con 7, push-down, pulley, leg extension.
+- **Gradino più facile con più ripetizioni prescritte e obiettivo raggiunto**: 2 stelle con spiegazione, non più 1 (Pallof: rossa 2×12 → gialla 2×15).
+- **Corpo libero con obiettivo diverso**: il confronto è con le ripetizioni chieste oggi. Le iperestensioni con 20+16 e 20 previste valevano «+50%, progresso netto» perché confrontate con le 12 di una seduta di esplosività; ora «sotto il previsto».
+- **Esplosività**: ripetizioni oltre quelle previste non danno «sopra il previsto» (3 stelle, con la spiegazione), coerente con il riquadro della 9.14.
+- **Ricalcolo del carico per ripetizioni diverse**:
+  - arrotondamento al gradino superiore se è entro il 3% (alzate laterali: 11,9 kg → 12, non 10);
+  - mai sotto un carico già sostenuto l'ultima volta per le ripetizioni di oggi con la riserva prevista;
+  - massimale stimato dalla migliore delle ultime due sedute vere entro 6 settimane, così il carico risale dopo una seduta alleggerita (polsi 3×18 a 6 kg → 2×24 a 4 kg → ora 6 kg). Mai però da una seduta seguita da dolore su quell'esercizio (leg press 16×90 kg il 17/11, ginocchio 4/10 il 18/11).
+- **Riga «ultima» per band e livelli**: «20 · 24 rip. · Braccio e gamba con gambe distese», senza «kg».
+- **Etichetta del ricalcolo**: «più/meno ripetizioni» secondo le ripetizioni, «carico più alto/basso» secondo il carico (prima solo secondo il carico).
+- Ricalcolo una tantum `S.ratingsRev` 15. `regq.mjs` gira anche sul backup del 22/11. Nuova prova `t917a.mjs` con i casi reali.
+
+Esaminati e lasciati come sono, perché corretti:
+- panca 2/11 e dead bug 18/11: 3 stelle, obiettivo superato ma meno della volta precedente;
+- iperestensioni proposte al gradino precedente, dopo il «↓ più difficile del previsto» segnato il 17/11.
+
+### Indice fermo con 3 stelle, cambio di obiettivo sul lavoro per serie (9.16)
+
+- **Rematore con bilanciere (screenshot del 23/11)**: 2×18 a 40 kg (resistenza, 15 previste), poi 2×12 a 50 kg (ipertrofia, 10 previste). Era valutato 3 stelle con indice in calo: oltre le 15 ripetizioni il massimale stimato non si calcola, quindi il confronto passava al lavoro per serie (720 → 600). La correzione della 9.14 per le ripetizioni prescritte diverse ora vale anche al cambio di obiettivo, e il carico oltre quello richiesto dal cambio di ripetizioni (Epley) conta come guadagno: 4 stelle, «sopra il previsto», indice +11%. Con obiettivo o ripetizioni diverse «sopra il previsto» vale al massimo 4 stelle, come il ramo finale.
+- **Panca con manubri**: 4×10 a 22 kg con 8 previste, 3 stelle «in linea», ma l'8/10, allo stesso carico, erano 12 ripetizioni con 2 di riserva (massimale stimato −5%). Nella 9.14 l'indice poteva scendere fino al 2% anche con 3 stelle; ora con 3 stelle resta fermo. Il testo continua a dire che la volta prima avevi fatto di più.
+- Ricalcolo una tantum `S.ratingsRev` 14. Sullo storico al 13/11, 59 valutazioni su 59 coerenti con l'indice. Nuova prova `t916a.mjs`.
+
+### Durata stimata mai oltre il tempo scelto (9.15)
+
+- **Il problema (screenshot del 23/11)**: Forza A della settimana 11 risultava di 59 minuti con 45 scelti e di 49 con 50 scelti. Dalla 8.14, con 40-45 minuti e minuti aerobici mancanti, il finale di spinning (8 scatti, 12-14 minuti) si aggiungeva oltre la durata scelta, ma la stima lo includeva. Con 50 minuti invece il finale sta dentro il tempo, con 10 minuti riservati.
+- **Ora**:
+  - la durata stimata non comprende mai il finale facoltativo (`sessMinutes`, `aeroExtra`). Sotto la durata, un riquadro dice: «In più, facoltativo: finale aerobico di circa N′ oltre il tempo scelto… se non hai tempo, chiudilo: la seduta resta completa»;
+  - per la stessa seduta, 35/40/45/50 minuti danno ora 35/39/44/49;
+  - «Segna come fatta» non registra il finale facoltativo, e la stima del ritmo personale lo conta solo se è stato fatto: prima un finale saltato faceva sembrare le sedute più veloci del vero;
+  - nelle settimane in cui il finale viene tolto dopo (recupero dopo la Spartan, rifinitura prima del Tuscany Trail) a 50 minuti non si riservano più 10 minuti. Prima la riserva tagliava un complementare e poi restava vuota, e la seduta da 50′ risultava più corta di quella da 45′.
+- `regq.mjs` ora verifica, su tutti i programmi, le attrezzature e le settimane, che la stima non superi mai il tempo scelto e che più minuti non diano mai una seduta più corta. Nuova prova `t915a.mjs`.
+
 ### Indice dei progressi, sintesi della settimana, motivo del carico in evidenza (9.14)
 
 - **Linea dei progressi coerente con le stelle.** Prima la linea sceglieva la grandezza seduta per seduta: massimale stimato fino a 15 ripetizioni, oltre il solo numero di ripetizioni. In più usava i totali e collegava sedute con obiettivi diversi. Le stelle invece confrontano per serie, sulla stessa grandezza, e con il carico proposto quando l'obiettivo cambia. Risultato: 5 stelle e linea in discesa (scrollate ed estensioni dei polsi oltre le 15 ripetizioni). Nello storico fino al 13/11 c'erano 10 valutazioni su 59 in contrasto con la linea.

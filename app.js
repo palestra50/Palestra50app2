@@ -1108,6 +1108,19 @@ function rirOfGoal(goalKey) {
 }
 /* Ultima seduta vera di un esercizio: fuori scarico, non segnata come fatta,
    con un carico annotato. */
+/* (9.16) La seduta vera precedente all'ultima (stessi criteri), entro 6
+   settimane: serve al ricalcolo del carico per non ancorarsi a una sola
+   seduta già alleggerita. */
+function prevRealEntry(exId, before) {
+  const lim = before.ts - 42 * 864e5;
+  for (let i = S.logs.length - 1; i >= 0; i--) {
+    const l = S.logs[i];
+    if (!l || l.exId !== exId || l === before || l.ts >= before.ts) continue;
+    if (l.ts < lim) return null;
+    if (!l.planned && !emptyLog(l) && !isDeloadLog(l) && numLoad(l.load) > 0 && !l.pain) return l;
+  }
+  return null;
+}
 function lastRealEntry(exId) {
   for (let i = S.logs.length - 1; i >= 0; i--) {
     const l = S.logs[i];
@@ -1164,7 +1177,8 @@ function loadWhy(ex, it, sg) {
   }
   if (sg && sg.converted && (lower || higher) && hasNum(t) && it.reps) {
     const g = PROG.goals[key];
-    return { kind: 'conv', short: lower ? `più ripetizioni, carico più basso` : `meno ripetizioni, carico più alto`,
+    const moreReps = it.reps > t;
+    return { kind: 'conv', short: `${moreReps ? 'più' : 'meno'} ripetizioni, carico più ${lower ? 'basso' : 'alto'}`,
       text: `<b>${lower ? 'Carico più basso' : 'Carico più alto'} dell'ultima volta</b>: oggi ${it.reps} ripetizioni${g ? ` (${esc(g.label.toLowerCase())})` : ''} invece di ${t}, quindi ${kgT(v)} kg invece di ${kgT(lastV)} kg, ricalcolati dal massimale stimato.${lower ? ' Non è un passo indietro.' : ''}` };
   }
   if (sg && sg.heldForDeload) return { kind: 'deload', short: 'scarico: carico fermo',
@@ -1186,14 +1200,27 @@ function lastGoalNote(sg, it) {
 function lastSetsText(l) {
   const kg = x => String(x).replace('.', ',');
   const rows = setRows(l);
+  // (9.16) gradini (band, livelli): «20 · 24 rip. · Rossa» senza «kg»;
+  // prima uscivano «20×Braccio e gamba… · 24×… kg»
+  const num = x => x !== '' && x != null && numLoad(x) !== null;
+  const ldOf = r => (r && r.load) || l.load;
   if (rows) {
-    const same = rows.every(r => String(r.load) === String(rows[0].load) && r.reps === rows[0].reps);
-    if (same) return `${rows.length}×${rows[0].reps} a ${kg(rows[0].load || l.load)} kg`;
+    const same = rows.every(r => String(ldOf(r)) === String(ldOf(rows[0])) && r.reps === rows[0].reps);
+    const sameLoad = rows.every(r => String(ldOf(r)) === String(ldOf(rows[0])));
+    const ld0 = ldOf(rows[0]);
+    if (!num(ld0) && sameLoad) {
+      const reps = same ? `${rows.length}×${rows[0].reps}` : rows.map(r => r.reps).join(' · ') + ' rip.';
+      return ld0 ? `${reps} · ${ld0}` : reps;
+    }
+    if (same) return `${rows.length}×${rows[0].reps} a ${kg(ld0)} kg`;
     // (9.12) ripetizioni prima, poi il carico con l'unità: «12×30 kg». Con il
     // carico in testa («30×12 kg») l'unità finiva accanto alle ripetizioni.
-    return rows.map(r => `${r.reps}×${kg(r.load || l.load)}`).join(' · ') + ' kg';
+    if (rows.every(r => num(ldOf(r)))) return rows.map(r => `${r.reps}×${kg(ldOf(r))}`).join(' · ') + ' kg';
+    return rows.map(r => `${r.reps} (${ldOf(r)})`).join(' · ');
   }
-  return `${l.sets}×${isFinite(l.repsDone) ? l.repsDone : l.reps} a ${kg(l.load)} kg`;
+  const reps = isFinite(l.repsDone) ? l.repsDone : l.reps;
+  if (!num(l.load)) return l.load ? `${l.sets}×${reps} · ${l.load}` : `${l.sets}×${reps}`;
+  return `${l.sets}×${reps} a ${kg(l.load)} kg`;
 }
 function convertedLoad(ex, it, deloadNow) {
   if (!it || !ex || ex.load !== 'weight' || isAssist(ex) || !isFinite(it.reps) || it.reps <= 0) return null;
@@ -1202,14 +1229,45 @@ function convertedLoad(ex, it, deloadNow) {
   if (!ref) return null;
   const refTarget = isFinite(ref.repsTarget) ? ref.repsTarget : ref.reps;
   if (!isFinite(refTarget) || Math.abs(it.reps - refTarget) < 2) return null;
-  const e = e1rmWithRir(ref);
+  let e = e1rmWithRir(ref);
   if (!e) return null;
+  // (9.16) il migliore fra le ultime due sedute vere: dopo una seduta già
+  // alleggerita dall'app (polsi 3×18 a 6 kg → 2×24 a 4 kg) il massimale
+  // stimato sulle ripetizioni alte, limitato a 25, è sottostimato e il carico
+  // non riusciva più a risalire
+  const prev2 = prevRealEntry(ex.id, ref);
+  const e2 = prev2 ? e1rmWithRir(prev2) : null;
+  let refUsed = ref;
+  // mai una seduta precedente a un dolore segnato su questo esercizio (leg
+  // press 16×90 kg il 17/11, ginocchio 4/10 il 18/11: quella seduta non deve
+  // far risalire il carico)
+  const painAfter = p2 => S.logs.some(l => l.exId === ex.id && l.ts > p2.ts && l.pain && l.pain.v >= PAIN_LIGHT);
+  if (e2 && e2.v > e.v && !painAfter(prev2)) { e = e2; refUsed = prev2; }
   const rirT = rirOfGoal(it.goal || it.goalKey);
   let target = e.v / (1 + Math.min(25, it.reps + rirT) / 30);
   const tooHard = ref.feedback === 'down';
   if (tooHard) target *= 0.95;
   const scale = rackOf(ex);
   let v = scale ? snapLoad(ex, target, -1) : Math.floor(target * 2) / 2;
+  // (9.16) per difetto sì, ma non di un gradino intero quando il calcolo è a
+  // meno del 3% da quello sopra (11,9 kg → 12, non 10: con i manubri a passi
+  // di 2 kg si perdeva il 17%)
+  let rounded = 'per difetto';
+  if (scale) { const up = snapLoad(ex, target, 1); if (up > v && up <= target * 1.03) { v = up; rounded = 'al gradino più vicino'; } }
+  // (9.16) mai sotto un carico già sostenuto l'ultima volta per almeno le
+  // ripetizioni di oggi con la riserva prevista (alzate laterali: 10×12 kg
+  // con 2 di riserva, oggi 10 previste → non 10 kg)
+  let shown = null;
+  if (!tooHard) {
+    const rows = (setRows(ref) || []).concat(refUsed !== ref ? (setRows(refUsed) || []) : []);
+    rows.forEach(r2 => {
+      const L = numLoad(r2.load), reps = +r2.reps;
+      if (L === null || !(reps > 0)) return;
+      const need = it.reps + (hasNum(r2.rir) ? Math.max(0, Math.floor(rirT) - +r2.rir) : 0);
+      if (reps >= need && L > v && (shown === null || L > shown)) shown = L;
+    });
+    if (shown !== null) { v = scale ? snapLoad(ex, shown, 0) : shown; rounded = 'pari al carico che hai già sostenuto per ' + it.reps + ' ripetizioni'; }
+  }
   const base = scale ? snapLoad(ex, numLoad(ref.load), 0) : numLoad(ref.load);
   let held = false;
   if (deloadNow && v > base) { v = base; held = true; }
@@ -1217,7 +1275,7 @@ function convertedLoad(ex, it, deloadNow) {
   const rirTxt = String(Math.round(rirT * 2) / 2).replace('.', ',');
   const reason = held
     ? `Ultima seduta ${lastSetsText(ref)}: con ${it.reps} ripetizioni il carico salirebbe a circa ${kg(target)} kg, ma in settimana di scarico resta fermo a ${kg(v)} kg.`
-    : `Ultima seduta ${lastSetsText(ref)}, ${e.known ? `${String(e.rir).replace('.', ',')} ${e.rir === 1 ? 'ripetizione' : 'ripetizioni'} di riserva` : 'riserva non annotata'}: per ${it.reps} ripetizioni con circa ${rirTxt} di riserva servono circa ${kg(target)} kg → ${kg(v)} kg, arrotondato per difetto${tooHard ? ' e ridotto perché l\'ultima volta era troppo pesante' : ''}. È una stima: se la prima serie ti lascia più margine, sali di uno scalino; se non arrivi a ${it.reps}, scendi.`;
+    : `${refUsed !== ref ? `Seduta del ${new Date(refUsed.ts).toLocaleDateString('it-IT', { day: 'numeric', month: 'numeric' })} ${lastSetsText(refUsed)} (la migliore delle ultime due; l'ultima ${lastSetsText(ref)})` : `Ultima seduta ${lastSetsText(ref)}`}, ${e.known ? `${String(e.rir).replace('.', ',')} ${e.rir === 1 ? 'ripetizione' : 'ripetizioni'} di riserva` : 'riserva non annotata'}: per ${it.reps} ripetizioni con circa ${rirTxt} di riserva servono circa ${kg(target)} kg → ${kg(v)} kg, ${shown !== null ? rounded : 'arrotondato ' + rounded}${tooHard ? ' e ridotto perché l\'ultima volta era troppo pesante' : ''}. È una stima: se la prima serie ti lascia più margine, sali di uno scalino; se non arrivi a ${it.reps}, scendi.`;
   return { val: v, target, ref, rirT, reason, up: v > base, held };
 }
 
@@ -1567,7 +1625,7 @@ function seriesValues(logs) {
    Ora la linea è un INDICE DEI PROGRESSI: parte da 100 e a ogni seduta sale o
    scende del rapporto calcolato dalla valutazione (lo stesso delle stelle).
    Con 4-5 stelle sale sempre, con 1-2 scende sempre, con 3 («in linea»)
-   resta quasi piatta (±2% al massimo); un singolo passo è
+   resta ferma (dalla 9.16; nella 9.14 poteva muoversi del 2%); un singolo passo è
    limitato a ±35% perché un dato anomalo non schiacci il resto. I chili e il
    massimale stimato restano nell'elenco del dettaglio. Regola operativa
    dell'app. */
@@ -1578,7 +1636,7 @@ function stepRatio(cur, prev) {
   const st = cur.stars || 0;
   if (st >= 4 && r <= 1.005) r = 1.02;           // sopra il previsto: sale
   if (st > 0 && st <= 2 && r >= 0.995) r = 0.98; // sotto il previsto: scende
-  if (st === 3) r = Math.min(1.02, Math.max(0.98, r)); // in linea: quasi piatta
+  if (st === 3) r = 1;      // (9.16) «in linea»: l'indice resta fermo
   return Math.min(1.35, Math.max(1 / 1.35, r));
 }
 function progressSeries(logs) {
@@ -1696,6 +1754,15 @@ function rateLog(cur, prev, deload) {
       // stesso gradino: si confrontano le ripetizioni (o i secondi) per serie
       // con la stessa regola degli esercizi a carico, attesa compresa
       if (step === 0) return rateLog(Object.assign({}, cur, { _sameStep: true }), Object.assign({}, prev, { _sameStep: true }), deload);
+      // (9.16) un gradino più facile con più ripetizioni prescritte e
+      // l'obiettivo raggiunto in ogni serie: sotto la proposta (il gradino
+      // restava quello), ma non un crollo. Prima 1 stella (Pallof press:
+      // rossa 2×12 → gialla 2×15 con 15 previste)
+      const tcS = hasNum(cur.repsTarget) ? +cur.repsTarget : null, tpS = hasNum(prev.repsTarget) ? +prev.repsTarget : null;
+      const rowsS = setRows(cur);
+      if (step === -1 && tcS > 0 && tpS > 0 && tcS > tpS && rowsS && rowsS.length && rowsS.every(r2 => hasNum(r2.reps) && +r2.reps >= tcS))
+        return { stars: 2, text: `Un gradino più facile della volta scorsa (${prev.load} → ${cur.load}) con più ripetizioni prescritte (${tpS} → ${tcS}): obiettivo raggiunto, ma la proposta restava ${prev.load}.`,
+          advice: `La prossima volta prova ${prev.load} anche con ${tcS} ripetizioni: se non ci arrivi, fermati a ${tcS - 2} e completa con ${cur.load}.` };
       return { stars: 1, text: 'Sei sceso a un gradino più facile rispetto alla volta scorsa.' };
     }
   }
@@ -1749,13 +1816,23 @@ function rateLog(cur, prev, deload) {
       const rel = (cmp.a / tc) / (cmp.b / tp);
       if (rel > ratio) { ratio = rel; vsProp = true; }
     }
+    // (9.16) ripetizioni per serie con obiettivo diverso: la volta scorsa non
+    // è confrontabile (12 iperestensioni in una seduta di esplosività con 6
+    // previste), conta solo quanto chiesto oggi. Prima 20+16 con 20 previste
+    // valeva «+50%, progresso netto» perché confrontato con le 12 di prima
+    if (goalShift && tc > 0 && /ripetizioni per serie/.test(what)) { ratio = cmp.a / tc; vsProp = true; }
     // (9.14) lo stesso sul lavoro per serie (carico × ripetizioni) quando il
     // carico è sceso solo quanto chiede il cambio di ripetizioni: prima
     // 2×24 a 4 kg con 20 prescritte, dopo 3×18 a 6 kg con 15, valeva
     // 3 stelle («in linea») invece di «sopra il previsto». Il carico può
     // scendere di quanto indica Epley per le ripetizioni nuove, più un passo
     // dell'attrezzo; oltre, il confronto resta sul lavoro.
-    if (targetShift && /lavoro per serie/.test(what) && ex && ex.load === 'weight' && !isAssist(ex)) {
+    // (9.16) anche con obiettivo diverso (resistenza 2×18 a 40 kg → ipertrofia
+    // 2×12 a 50 kg con 10 previste: prima 3 stelle e indice in calo, perché
+    // sopra le 15 ripetizioni il massimale stimato non si calcola e il lavoro
+    // per serie 720 → 600 sembrava un calo); il carico oltre quello che il
+    // cambio di ripetizioni richiede conta come guadagno
+    if ((targetShift || goalShift) && tc > 0 && tp > 0 && /lavoro per serie/.test(what) && ex && ex.load === 'weight' && !isAssist(ex)) {
       const a0 = numLoad(cur.load), b0 = numLoad(prev.load);
       const rc = setRows(cur), rp0 = setRows(prev);
       const mean = rows => rows && rows.length ? rows.reduce((x, r2) => x + (+r2.reps || 0), 0) / rows.length : null;
@@ -1764,7 +1841,7 @@ function rateLog(cur, prev, deload) {
         const factor = (1 + tp / 30) / (1 + tc / 30);
         const floor = b0 * factor - minStepFor(ex, b0) - 0.001;
         if (a0 >= floor) {
-          const rel = (mc / tc) / (mp / tp);
+          const rel = (mc / tc) / (mp / tp) * Math.max(1, a0 / (b0 * factor));
           if (rel > ratio) { ratio = rel; vsProp = true; }
         }
       }
@@ -1805,9 +1882,18 @@ function rateLog(cur, prev, deload) {
         const rows = setRows(cur) || [];
         const top = rows.reduce((a, r) => (numLoad(r.load) !== null && (!a || numLoad(r.load) > numLoad(a.load))) ? r : a, null);
         const rir = top && hasNum(top.rir) ? +top.rir : (hasNum(cur.rir) ? +cur.rir : null);
-        if (rir !== null && rir >= 2) {
+        // (9.16) anche senza riserva annotata: se nella serie più pesante le
+        // ripetizioni superano l'obiettivo di almeno 2, il carico proposto era
+        // troppo basso (spinta 10×16 kg con 5 previste, bulgaro 15×14 kg con 7).
+        // Prima la valutazione si fermava a 3 stelle per un salto che era solo
+        // una taratura
+        const tgtJ = hasNum(cur.repsTarget) ? +cur.repsTarget : null;
+        const topReps = top && hasNum(top.reps) ? +top.reps : null;
+        const overTop = tgtJ > 0 && topReps !== null && topReps >= tgtJ + 2;
+        if ((rir !== null && rir >= 2) || overTop) {
           const base = rateLog(Object.assign({}, cur, { _noJump: true }), prev, deload);
-          return Object.assign({}, base, { text: `${base.text} Carico salito del ${Math.round(jump * 100)}% ${goalShift || targetShift ? 'rispetto a quello proposto' : 'in una volta'}, oltre il 2-10% consigliato per singolo incremento, ma con ${rir} ripetizioni di riserva anche nella serie più pesante: il carico di prima era troppo leggero. Da qui in avanti, incrementi piccoli.` });
+          const why = rir !== null && rir >= 2 ? `con ${rir} ripetizioni di riserva anche nella serie più pesante` : `con ${topReps} ripetizioni contro ${tgtJ} previste anche nella serie più pesante`;
+          return Object.assign({}, base, { text: `${base.text} Carico salito del ${Math.round(jump * 100)}% ${goalShift || targetShift ? 'rispetto a quello proposto' : 'in una volta'}, oltre il 2-10% consigliato per singolo incremento, ma ${why}: il carico proposto era troppo leggero. Da qui in avanti, incrementi piccoli.` });
         }
       }
       return { stars: 3, warn: 'salto',
@@ -1845,7 +1931,10 @@ function rateLog(cur, prev, deload) {
   // è in linea con il programma (non «stabile»); il segnale vero è salire di
   // gradino o di carico, che la regola 2-for-2 propone
   const rowsC = setRows(cur), tgtC = hasNum(cur.repsTarget) ? +cur.repsTarget : null;
-  const beyond = !deload && tgtC > 0 && !(ex && ex.load === 'time') && rowsC && rowsC.length &&
+  // (9.16) con l'esplosività le ripetizioni oltre quelle previste non sono un
+  // merito (trasformano il lavoro in resistenza): niente «sopra il previsto»
+  const isPower = cur.goal === 'power';
+  const beyond = !deload && !isPower && tgtC > 0 && !(ex && ex.load === 'time') && rowsC && rowsC.length &&
     rowsC.every(r2 => hasNum(r2.reps) && +r2.reps >= tgtC + 2);
   // (8.14) andare oltre la dose prescritta è più di «in linea»: 4 stelle
   // (5 se c'è anche un progresso netto sulla volta scorsa). Il consiglio dice
@@ -1855,7 +1944,7 @@ function rateLog(cur, prev, deload) {
     const top = ratio > Math.max(expected + 0.05, 1 + SAFE_STEP / 2);
     const vs = ratio < expected - 0.005 ? ', come la volta scorsa' : ratio > expected + 0.02 ? `, e +${pct}% ${suRif(what)} ${vsTxt}` : '';
     const adv = progressAdvice(ex, cur, prev);
-    return { stars: top ? 5 : 4, text: `Sopra il previsto: ${mn === mx ? `${mx} ripetizioni in ogni serie` : `${mn}-${mx} ripetizioni per serie`} contro ${tgtC} previste${vs}.${adv ? ' ' + adv : ''}${goalShift}${shiftNote}` };
+    return { stars: top && !(goalShift || targetShift) ? 5 : 4, text: `Sopra il previsto: ${mn === mx ? `${mx} ripetizioni in ogni serie` : `${mn}-${mx} ripetizioni per serie`} contro ${tgtC} previste${vs}.${adv ? ' ' + adv : ''}${goalShift}${shiftNote}` };
   }
   // (8.13) fatto come previsto: tutte le serie previste all'obiettivo di
   // ripetizioni, con un carico non più basso della volta scorsa (o diverso
@@ -1869,12 +1958,14 @@ function rateLog(cur, prev, deload) {
   })();
   const met = !deload && tgtC > 0 && !(ex && ex.load === 'time') && rowsC && rowsC.length &&
     rowsC.every(r2 => hasNum(r2.reps) && +r2.reps >= tgtC) && loadOk;
-  if (met && ratio < expected + 0.02) {
+  if (met && (ratio < expected + 0.02 || isPower)) {
     const load = numLoad(cur.load);
     const dose = `${rowsC.length}×${tgtC}${load ? ` a ${String(load).replace('.', ',')} kg` : ''}`;
-    return { stars: 3, text: `Fatto come previsto: obiettivo raggiunto in tutte le serie (${dose}). In linea con il programma.${ratio < 0.97 && !goalShift && !targetShift ? ` La volta scorsa avevi fatto di più (${pct}% ${suRif(what)}): quando ti restano 2 ripetizioni, falle${isBurpeeEx(ex) ? '' : ': due sedute oltre l\'obiettivo fanno avanzare l\'esercizio'}.` : ''}${goalShift}${shiftNote}` };
+    return { stars: 3, text: `Fatto come previsto: obiettivo raggiunto in tutte le serie (${dose}). In linea con il programma.${isPower && rowsC.some(r2 => +r2.reps >= tgtC + 2) ? ` Per l'esplosività le ripetizioni oltre le ${tgtC} previste non contano: meglio ${tgtC} alla massima velocità.` : ''}${ratio < 0.97 && !goalShift && !targetShift ? ` La volta scorsa avevi fatto di più (${pct}% ${suRif(what)}): quando ti restano 2 ripetizioni, falle${isBurpeeEx(ex) ? '' : ': due sedute oltre l\'obiettivo fanno avanzare l\'esercizio'}.` : ''}${goalShift}${shiftNote}` };
   }
-  if (ratio < 0.97) return { stars: goalShift ? 2 : 1, text: `Calo del ${Math.abs(pct)}% ${suRif(what)} ${vsTxt}.${goalShift}${shiftNote}` };
+  if (ratio < 0.97) return { stars: goalShift ? 2 : 1, text: vsProp
+    ? `Sotto il previsto: ${Math.abs(pct)}% in meno ${suRif(what)} ${vsTxt}.${goalShift}${shiftNote}`
+    : `Calo del ${Math.abs(pct)}% ${suRif(what)} ${vsTxt}.${goalShift}${shiftNote}` };
   if (ratio < expected - 0.005) return { stars: 2, text: expected > 1
     ? `Stabile: atteso circa +${Math.round((expected - 1) * 100)}% ${suRif(what)}.${goalShift}${shiftNote}`
     : `Poco sotto la volta scorsa (${pct}% ${suRif(what)}).${goalShift}${shiftNote}` };
@@ -2811,7 +2902,12 @@ function buildStrength(meta, budget) {
   // il finale metabolico si aggiunge in fondo, oltre la durata scelta: gli
   // esercizi del programma restano tutti (a 45 minuti ci stanno per intero)
   const aeroNeed = !!fin && budget < 50 && aeroFinisherNeed(meta, budget);
-  const reserve = (fin && budget >= 50) ? FINISHER_RESERVE : 0;
+  // (9.15) niente riserva nelle settimane in cui il finale viene tolto dopo
+  // (recupero dopo la Spartan, rifinitura prima del Tuscany Trail): prima
+  // la riserva tagliava un complementare e poi restava vuota, e la seduta da
+  // 50′ risultava più corta di quella da 45′
+  const finDropped = meta.recovery || (!volProbe && ttPhase(metaDate(meta)) === 'taper');
+  const reserve = (fin && budget >= 50 && !finDropped) ? FINISHER_RESERVE : 0;
   // (8) con 35 minuti i complementari vanno in superserie
   if (budget <= 35) pairSupersets(items);
   const trimmed = fitToTime(items, budget - reserve, pullTail);
@@ -2819,7 +2915,7 @@ function buildStrength(meta, budget) {
   if (aeroNeed && !items.includes(fin)) {
     const add = Math.round((fin.sets * fin.hold + (fin.sets - 1) * fin.rest + CHANGE_SEC.finisher) / 60);
     fin.aero = true;
-    fin.note = `Per i 150′ aerobici della settimana · circa ${add}′ oltre la durata scelta: se non hai tempo, chiudilo`;
+    fin.note = `Facoltativo, oltre il tempo scelto (circa ${add}′) · per i 150′ aerobici della settimana: se non hai tempo, chiudilo`;
     items.push(fin);
   }
   finalizeSupersets(items);
@@ -3269,6 +3365,8 @@ function itemMinutes(it) {
   return Math.round(sec * paceOf(sessionKindOf([it])) / 60);
 }
 
+/* (9.15) Durata della seduta senza il finale aerobico facoltativo. */
+const sessMinutes = items => estimateMinutes(items.filter(it => !it.aero));
 function estimateMinutes(items) {
   if (!items.length) return 0;
   return Math.round(rawSeconds(items) * paceOf(sessionKindOf(items)) / 60);
@@ -5139,8 +5237,13 @@ function buildSession(idx, kind, minutes) {
   } else if (meta.isStrength) body = buildStrength(meta, budget);
   else if (meta.isCardio) body = buildCardio(meta, budget);
   else body = buildStretch(meta, budget);
-  const minutesEst = estimateMinutes(body.items);
-  return Object.assign({}, meta, body, { minutes: minutesEst, budget, kind: kind || meta.dayType });
+  // (9.15) il finale aerobico aggiunto oltre il tempo scelto (40-45 minuti) è
+  // facoltativo e si dichiara a parte: la durata stimata non supera mai la
+  // scelta. Prima la seduta da 45′ risultava di 59′ e quella da 50′ di 49′.
+  const minutesEst = sessMinutes(body.items);
+  const aeroIt = body.items.find(it => it.aero);
+  const aeroExtra = aeroIt ? Math.max(1, Math.round(estimateMinutes(body.items) - minutesEst)) : 0;
+  return Object.assign({}, meta, body, { minutes: minutesEst, aeroExtra, budget, kind: kind || meta.dayType });
 }
 
 /* Stima del tempo: lavoro + recuperi. Gli allungamenti statici si contano su
@@ -5197,6 +5300,7 @@ function markSessionDone(sess, when, sid) {
   const already = {};
   S.logs.filter(l => l.sid === sid).forEach(l => { const k = l.exId + '|' + (l.goal || ''); already[k] = (already[k] || 0) + 1; });
   sess.items.forEach((it, i) => {
+    if (it.aero) return;     // (9.15) il finale aerobico facoltativo non si dà per fatto
     const k = it.exId + '|' + (it.goal || '');
     if (already[k] > 0) { already[k]--; return; }
     S.logs.push(plannedEntry(sess, it, sid, ts - (sess.items.length - i) * 60000));
@@ -7872,6 +7976,7 @@ function renderHomeLunch() {
         <p class="small muted" style="margin:6px 0 0">Durata stimata ${s.minutes} minuti, cambi fra gli esercizi compresi.${
           s.trimmed ? ' Seduta ridotta per stare nel tempo scelto: con più minuti tornano serie ed esercizi.'
           : (s.isStrength ? ' Con più minuti si aggiungono supplementari, finale metabolico e sospensione alla sbarra.' : ' Con più minuti si aggiungono allungamenti e tenute.')}</p>
+        ${s.aeroExtra ? `<div class="notice" style="margin-top:8px">In più, <b>facoltativo</b>: finale aerobico di circa ${s.aeroExtra}′ oltre il tempo scelto, per avvicinare i 150 minuti aerobici della settimana. Se non hai tempo, chiudilo: la seduta resta completa.${(S.durPref || 45) < 50 ? ' Con 50 minuti il finale entra nel tempo, con meno esercizi complementari.' : ''}</div>` : ''}
       </div>`}
       <ul class="plan">${rows}</ul>
       <p class="small muted" style="margin-top:10px">Tocca un esercizio per aprire la scheda con esecuzione, muscoli coinvolti ed errori da evitare.</p>
@@ -9196,7 +9301,9 @@ function endSession() {
     planCache = null; homeSel = 'session';
     const weekDone = (isProgramKind(s.kind) && posOfIdx(S.sessionIndex) === 0) ? weekOfIdx(S.sessionIndex) - 1 : 0;
     if (weekDone) S.lastRecap = weekDone;
-    calibratePace(s, mins);            // la stima dei tempi impara dalla realtà
+    // la stima dei tempi impara dalla realtà; (9.15) il finale aerobico
+    // facoltativo conta solo se è stato fatto
+    calibratePace(Object.assign({}, s, { items: s.items.filter((it, i) => !it.aero || (current && current.setsDone[i] > 0)) }), mins);
     clearResume();                     // la seduta è chiusa: niente da riprendere
     if (weekDone) takeSnapshot(weekDone);
     save();
@@ -9372,7 +9479,7 @@ function addExtrasToSession(items) {
   });
   c.review = false; c.finished = false;
   c.pos = first;
-  c.sess.minutes = estimateMinutes(c.sess.items);
+  c.sess.minutes = sessMinutes(c.sess.items);
   saveResume();
   go('session'); renderSession(); window.scrollTo(0, 0);
 }
@@ -9387,7 +9494,7 @@ function addExtraToSession(item) {
   c.logRef.push(null); c.repsDone.push(null); c.rir.push(null); c.setLog.push([]);
   c.finished = false;
   c.pos = c.sess.items.length - 1;
-  c.sess.minutes = estimateMinutes(c.sess.items);
+  c.sess.minutes = sessMinutes(c.sess.items);
   saveResume();
   go('session'); renderSession();
 }
@@ -10061,9 +10168,13 @@ function migrateRatings() {
   // confrontati con i secondi chiesti (solo registrazioni che li annotano)
   // 9.14 (rev 13): lavoro per serie con ripetizioni prescritte diverse e
   // carico sceso di conseguenza, confrontato con l'obiettivo
-  if (S.ratingsRev >= 13) return;
+  // 9.16 (rev 14): stesso confronto con l'obiettivo anche quando cambia
+  // l'obiettivo (resistenza → ipertrofia) sul lavoro per serie
+  // 9.16 (rev 15): salto di carico che era una taratura, gradino più facile
+  // con più ripetizioni prescritte, corpo libero con obiettivo diverso
+  if (S.ratingsRev >= 15) return;
   if (S.progressEpoch == null) { S.progressEpoch = computeProgressEpoch(); S.progressEpochTs = Date.now(); }
-  S.ratingsFixed = true; S.ratingsRev = 13;
+  S.ratingsFixed = true; S.ratingsRev = 15;
   [...new Set(S.logs.map(l => l.exId))].forEach(rerateExercise);
   save();
 }
@@ -10569,7 +10680,7 @@ function chartCaption(logs) {
   const ps = progressSeries(logs);
   if (ps.vals.length < 2) return '';
   const ch = seriesChange(ps);
-  return `<p class="small muted" style="margin:0 0 8px">Indice dei progressi: parte da 100 e a ogni seduta sale o scende come l'ha giudicata la valutazione (con 4-5 stelle sale, con 1-2 scende), anche quando cambiano obiettivo o ripetizioni${ch ? ` · in tutto ${ch.r >= 0 ? '+' : ''}${Math.round(ch.r * 100)}%` : ''}. Carichi e massimale stimato sono nell'elenco qui sotto.</p>`;
+  return `<p class="small muted" style="margin:0 0 8px">Indice dei progressi: parte da 100 e a ogni seduta sale o scende come l'ha giudicata la valutazione: con 4-5 stelle sale, con 3 («in linea») resta ferma, con 1-2 scende, anche quando cambiano obiettivo o ripetizioni${ch ? ` · in tutto ${ch.r >= 0 ? '+' : ''}${Math.round(ch.r * 100)}%` : ''}. Carichi e massimale stimato sono nell'elenco qui sotto.</p>`;
 }
 
 /* ---------------------------------------------------------------------------
