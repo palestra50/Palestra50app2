@@ -2559,7 +2559,20 @@ function buildPullBlock(meta, used) {
   roles.forEach((role, i) => {
     let ex = null;
     if (role === 'strict' && S.setup === 'gym' && !isAvoided('g_pullup')) ex = exById('g_pullup');
-    if (!ex) ex = pickFrom(pullPool(role === 'strict' ? 'volume' : role), (meta.mesocycle - 1) + i, used);
+    // (9.18) le trazioni complete sono anche nel gruppo del «volume», ma il
+    // volume (5-8 ripetizioni) è pensato assistito: a corpo libero entrano
+    // solo se il massimo lo consente con 2 ripetizioni di margine. Prima, con
+    // la rotazione del blocco, finivano nel giorno del volume con 2×7 a chi
+    // ne fa 5 (25/11)
+    if (!ex) {
+      let pool = pullPool(role === 'strict' ? 'volume' : role);
+      const volLow = (PROG.goals.pullupVolume || {}).repsLow || 5;
+      if (role !== 'strict' && !(ps && ps.m - 2 >= volLow)) {
+        const assisted = pool.filter(e => e.id !== 'g_pullup');
+        if (assisted.length) pool = assisted;
+      }
+      ex = pickFrom(pool, (meta.mesocycle - 1) + i, used);
+    }
     if (!ex) return;
     used.add(ex.id);
     const own = ex.id === 'g_pullup' && role === 'strict';
@@ -2582,6 +2595,14 @@ function buildPullBlock(meta, used) {
         d.reps = clampN(ps.m - 2, 1, 12);
         d.sets = clampN((ps.m <= 5 ? 5 : 4) + (meta.profile.setsDelta || 0), 2, 6);
       }
+    }
+    // (9.18) trazioni complete fuori dal ruolo «serie pulite» (casa senza
+    // assistenza, o massimo già alto): mai oltre il massimo meno 2, al
+    // livello base
+    if (ex.id === 'g_pullup' && !own && ps) {
+      level = 'Completa';
+      d.reps = clampN(Math.min(d.reps, ps.m - 2), 1, 12);
+      note = `${note} · a corpo libero: ${d.reps} ${d.reps === 1 ? 'ripetizione' : 'ripetizioni'}, 2 sotto il tuo massimo (${ps.m})`;
     }
     if (ex.id === 'g_muscleup') {
       level = 'Completo';

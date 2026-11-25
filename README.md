@@ -213,6 +213,14 @@ Da *Oggi* (sotto il calendario), dalla pagina *Progressi* e dal riquadro *Il per
 
 Nel riepilogo di fine seduta, *Ho ancora tempo: aggiungi esercizi*. Si dichiara quanto tempo resta (5, 10 o 15 minuti) e l'app propone quattro esercizi sui **gruppi più indietro** rispetto al volume previsto per la settimana, con le serie che stanno davvero in quei minuti (tempo di preparazione compreso). Toccandone uno si torna nella seduta, che riprende da quell'esercizio e si chiude normalmente.
 
+### Trazioni nel giorno del volume (9.18)
+
+- **Il problema (screenshot del 25/11)**: nella tappa «Prime ripetizioni» il giorno del volume (5-8 ripetizioni, «volume assistito, band o macchina») ha proposto le trazioni complete 2×7, con un massimo registrato di 5 e l'ultima seduta 3-4 ripetizioni a RIR 0. Le trazioni complete fanno parte anche del gruppo del volume, e con la rotazione del nuovo blocco erano state scelte, prendendo le ripetizioni del volume assistito. Il consiglio sotto («consolida questo gradino») contraddiceva il numero.
+- **Ora**:
+  - nel giorno del volume le trazioni complete entrano solo se il massimo, meno 2 ripetizioni di margine, arriva alle ripetizioni del volume; altrimenti la scelta va a band o lat machine assistita;
+  - ovunque compaiano fuori dal ruolo «serie pulite», le trazioni complete non superano mai il massimo meno 2, al livello base «Completa», e la nota lo dice.
+- Nuova prova `t918a.mjs`, con il backup del 22/11 più la seduta del 23/11.
+
 ### Verifica completa sul backup del 22/11 (9.17)
 
 Verifica fatta con `audit.mjs`/`audit2.mjs` sul backup reale (406 registrazioni, 84 valutazioni), in palestra e a casa. Controllati:
