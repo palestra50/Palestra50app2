@@ -5945,8 +5945,8 @@ function lastProgramSession() {
 function districtPain(part) {
   const L = lastProgramSession();
   const log = (S.painLog || []).filter(p => p && p.part === part && isFinite(p.v));
-  const after = log.filter(p => p.when === 'day' && p.ts > (L ? L.ts : 0));
-  if (after.length) return { v: after[after.length - 1].v, src: 'segnato da Oggi' };
+  const after = log.filter(p => (p.when === 'day' || p.when === 'pre') && p.ts > (L ? L.ts : 0));
+  if (after.length) { const la = after[after.length - 1]; return { v: la.v, src: la.when === 'pre' ? 'prima della seduta' : 'segnato da Oggi' }; }
   if (!L) return null;
   const vals = [];
   if (L.feel && isFinite(L.feel[part]) && L.feel[part] !== null) vals.push({ v: L.feel[part], src: 'a fine seduta' });
@@ -6036,6 +6036,110 @@ function openPainModal(opt) {
   $('#painNo').onclick = () => closeModal();
   $('#painOk').onclick = () => { if (val === null) return; const p = part, v = val; closeModal(() => o.onSave && o.onSave(p, v)); };
 }
+/* ---------------------------------------------------------------------------
+   (9.19) CONTROLLO DEL DOLORE A TRE SCALE
+   Una sola finestra con ginocchio, spalla e inguine, ciascuno da 0 a 10, in
+   quattro momenti: prima di iniziare la seduta, durante o alla fine di un
+   esercizio (pulsante, non dopo ogni serie), a fine seduta e da Oggi. Solo
+   numeri: la nota scritta resta per altro e non viene interpretata.
+   Prima della seduta i valori contano subito (come quelli segnati da Oggi):
+   ≥5 alleggerisce del 10% gli esercizi del distretto, ≥7 (inguine ≥4) passa
+   a esercizi più tollerabili. A fine seduta il confronto con l'inizio dice
+   se la seduta ha fatto salire il dolore, e con quali esercizi.
+   Soglie: regola operativa dell'app (vedi DOLORE E FASTIDIO, 8.3).
+--------------------------------------------------------------------------- */
+const PAIN_PARTS = ['knee', 'shoulder', 'groin'];
+function painRowsHtml(key, vals, ref) {
+  return PAIN_PARTS.map(k => `<div class="feelrow"><span class="lab">${PAIN_NAME[k]}${ref && hasNum(ref[k]) ? `<span class="small muted"> · all'inizio ${ref[k]}</span>` : ''}</span>
+    <div class="feelbtns painvals" data-${key}="${k}">${Array.from({ length: 11 }, (_, v) => `<button type="button" data-v="${v}" aria-pressed="${vals && vals[k] === v}">${v}</button>`).join('')}</div></div>`).join('');
+}
+function bindPainRows(key, vals, onChange) {
+  document.querySelectorAll(`[data-${key}]`).forEach(g => g.querySelectorAll('button').forEach(bt => bt.onclick = () => {
+    const k = g.dataset[key], v = +bt.dataset.v;
+    vals[k] = vals[k] === v ? null : v;
+    g.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(+x.dataset.v === vals[k])));
+    if (onChange) onChange();
+  }));
+}
+const painMax = vals => { let m = null; PAIN_PARTS.forEach(k => { if (vals && hasNum(vals[k]) && (m === null || vals[k] > m)) m = vals[k]; }); return m; };
+const painAny = vals => PAIN_PARTS.some(k => vals && hasNum(vals[k]));
+/* o: title, sub, initial, ref (valori di confronto), okLabel, noneLabel,
+   skipLabel, onSave(vals), onSkip() */
+function openPainCheck(o) {
+  const vals = Object.assign({ knee: null, shoulder: null, groin: null }, o.initial || {});
+  openModal(`<h2>${esc(o.title || 'Dolore')}</h2>
+    <p class="small muted">${esc(o.sub || '')}</p>
+    <p class="small muted" style="margin:4px 0 0">0 nessun dolore · 10 il peggiore immaginabile. Tocca solo i distretti che vuoi segnare.</p>
+    <div class="feel painchk" style="margin-top:8px">${painRowsHtml('pc', vals, o.ref)}</div>
+    <p class="small" id="pcHint" style="margin-top:8px">${painAny(vals) ? PAIN_HINT(painMax(vals)) : ''}</p>
+    ${o.noneLabel ? `<button class="btn" id="pcNone" style="margin-top:6px">${esc(o.noneLabel)}</button>` : ''}
+    <button class="btn ${o.noneLabel ? 'secondary' : ''}" id="pcOk" ${painAny(vals) ? '' : 'disabled'} style="margin-top:10px">${esc(o.okLabel || 'Salva')}</button>
+    <button class="btn ghost" id="pcSkip" style="margin-top:10px">${esc(o.skipLabel || 'Annulla')}</button>
+    <p class="small muted" style="margin-top:8px">Soglie: regola operativa dell'app. Le linee guida chiedono di adattare l'esercizio alla tolleranza al dolore, senza numeri fissi.</p>`);
+  bindPainRows('pc', vals, () => {
+    $('#pcOk').disabled = !painAny(vals);
+    $('#pcHint').textContent = painAny(vals) ? PAIN_HINT(painMax(vals)) : '';
+  });
+  if ($('#pcNone')) $('#pcNone').onclick = () => { const z = { knee: 0, shoulder: 0, groin: 0 }; closeModal(() => o.onSave && o.onSave(z)); };
+  $('#pcOk').onclick = () => { if (!painAny(vals)) return; const v = Object.assign({}, vals); closeModal(() => o.onSave && o.onSave(v)); };
+  $('#pcSkip').onclick = () => closeModal(() => o.onSkip && o.onSkip());
+}
+/* Valori segnati prima della seduta: contano subito per la seduta che parte. */
+function recordPrePain(vals) {
+  S.painLog = Array.isArray(S.painLog) ? S.painLog : [];
+  const ts = Date.now();
+  PAIN_PARTS.forEach(k => { if (hasNum(vals[k])) S.painLog.push({ ts, part: k, v: vals[k], when: 'pre' }); });
+  planCache = null; save();
+}
+/* Cosa cambia nella seduta dopo il controllo iniziale. */
+function prePainChanges(s0, s1, vals) {
+  const out = [];
+  const name = id => (exById(id) || {}).name || id;
+  const ids0 = s0.items.map(i => i.exId), ids1 = s1.items.map(i => i.exId);
+  const gone = ids0.filter(id => !ids1.includes(id)), added = ids1.filter(id => !ids0.includes(id));
+  PAIN_PARTS.forEach(k => {
+    const v = vals[k];
+    if (!hasNum(v)) return;
+    const strong = k === 'groin' ? v >= PAIN_LIGHT : v >= PAIN_STRONG;
+    const light = s1.items.filter(it => { const ex = exById(it.exId); if (!ex || partOfEx(ex) !== k) return false; const pi = painInfo(ex, it); return pi && pi.part === k; }).map(it => name(it.exId));
+    if (strong) out.push(`<b>${PAIN_NAME[k]} ${v}/10</b>: esercizi più tollerabili per questo distretto${light.length ? ` e carichi più bassi (${esc(light.join(', '))})` : ''}.`);
+    else if (v >= PAIN_DISTRICT) out.push(`<b>${PAIN_NAME[k]} ${v}/10</b>: ${light.length ? `carichi più bassi di circa il 10% o un gradino più facile: ${esc(light.join(', '))}` : 'nessun esercizio di oggi carica questo distretto'}.`);
+    else if (v > 0) out.push(`<b>${PAIN_NAME[k]} ${v}/10</b>: lieve, nessuna modifica. Se sale durante un esercizio, segnalo con il pulsante «Dolore».`);
+  });
+  if (gone.length || added.length) out.push(`Esercizi cambiati: ${esc(gone.map(name).join(', ') || '—')} → ${esc(added.map(name).join(', ') || '—')}.`);
+  return out;
+}
+/* Effetto delle sedute sul dolore: inizio contro fine seduta, e gli esercizi
+   che caricavano il distretto (più il dolore segnato sugli esercizi). */
+function painEffects(days) {
+  const since = Date.now() - (days || 56) * 864e5;
+  const res = {};
+  PAIN_PARTS.forEach(k => {
+    const ses = (S.sessionLog || []).filter(x => x && x.ts >= since && x.pre && hasNum(x.pre[k]) && x.feel && hasNum(x.feel[k]));
+    const ups = ses.filter(x => x.feel[k] - x.pre[k] >= 2);
+    const byEx = {};
+    ups.forEach(x => S.logs.filter(l => l.sid === x.sid && partOfEx(exById(l.exId)) === k).forEach(l => { byEx[l.exId] = byEx[l.exId] || { n: 0, rep: 0, max: 0 }; byEx[l.exId].n++; }));
+    S.logs.filter(l => l.ts >= since && (l.painAll ? hasNum(l.painAll[k]) && l.painAll[k] >= PAIN_LIGHT : l.pain && l.pain.part === k && l.pain.v >= PAIN_LIGHT)).forEach(l => {
+      const v = l.painAll ? l.painAll[k] : l.pain.v;
+      byEx[l.exId] = byEx[l.exId] || { n: 0, rep: 0, max: 0 }; byEx[l.exId].rep++; byEx[l.exId].max = Math.max(byEx[l.exId].max, v);
+    });
+    const ex = Object.entries(byEx).map(([id, o]) => Object.assign({ id, name: (exById(id) || {}).name || id }, o)).sort((a, b) => (b.rep * 2 + b.n) - (a.rep * 2 + a.n));
+    const avgD = ses.length ? ses.reduce((a, x) => a + (x.feel[k] - x.pre[k]), 0) / ses.length : null;
+    res[k] = { n: ses.length, ups: ups.length, avgD, ex };
+  });
+  return res;
+}
+function painEffectsHtml() {
+  const e = painEffects(56);
+  const parts = PAIN_PARTS.filter(k => e[k].n || e[k].ex.length);
+  if (!parts.length) return '<p class="small muted">Servono alcune sedute con il dolore segnato prima e dopo: l\'app confronta inizio e fine seduta e indica gli esercizi che lo fanno salire.</p>';
+  return parts.map(k => {
+    const x = e[k];
+    const head = x.n ? `${x.n} ${x.n === 1 ? 'seduta' : 'sedute'} con inizio e fine segnati: in media ${x.avgD >= 0 ? '+' : ''}${kg1(x.avgD)} a fine seduta${x.ups ? `, salito di 2 o più in ${x.ups}` : ''}.` : 'Nessuna seduta con inizio e fine segnati.';
+    const list = x.ex.slice(0, 4).map(o => `${esc(o.name)}${o.rep ? ` (dolore ≥${PAIN_LIGHT} segnato ${o.rep} ${o.rep === 1 ? 'volta' : 'volte'}, massimo ${o.max})` : ''}${o.n ? ` (in ${o.n} ${o.n === 1 ? 'seduta' : 'sedute'} con il dolore salito)` : ''}`).join(' · ');
+    return `<div class="feelrow" style="display:block"><b>${PAIN_NAME[k]}</b><div class="small">${head}</div>${list ? `<div class="small muted">Esercizi da tenere d'occhio: ${list}.</div>` : ''}</div>`;
+  }).join('');
+}
 /* Dolore segnato da Oggi, fuori dalla seduta. */
 function recordDayPain(part, v) {
   S.painLog = Array.isArray(S.painLog) ? S.painLog : [];
@@ -6062,15 +6166,15 @@ function feelSummary() {
   }
   return { n: rows.length, last, link };
 }
-function feelPickerHtml() {
+function feelPickerHtml(noPain) {
   const row = (key, label, from, to, hint) => `<div class="feelrow"><span class="lab">${label}<span class="small muted"> ${hint}</span></span>
     <div class="feelbtns" data-feel="${key}">${Array.from({ length: to - from + 1 }, (_, i) => `<button type="button" data-v="${from + i}">${from + i}</button>`).join('')}</div></div>`;
   return `<div class="feel">
     ${row('energy', 'Energia', 1, 5, '1 a terra · 5 al massimo')}
     ${row('sleep', 'Sonno della notte', 1, 5, '1 pessimo · 5 ottimo')}
-    ${row('knee', 'Ginocchio', 0, 10, '0 nessun dolore · 10 il peggiore')}
+    ${noPain ? '' : `${row('knee', 'Ginocchio', 0, 10, '0 nessun dolore · 10 il peggiore')}
     ${row('shoulder', 'Spalla', 0, 10, '0 nessun dolore · 10 il peggiore')}
-    ${row('groin', 'Inguine', 0, 10, '0 nessun dolore · 10 il peggiore')}
+    ${row('groin', 'Inguine', 0, 10, '0 nessun dolore · 10 il peggiore')}`}
   </div>`;
 }
 function bindFeelPicker(store) {
@@ -6295,11 +6399,14 @@ function openFeel() {
   const dRows = d.map(x => `<li><div class="nm" style="flex:1"><b>Sedute da ${x.budget}′</b>
       <div class="small">${x.real}′ reali contro ${x.est}′ stimati (${x.diff > 0 ? '+' : ''}${x.diff}′) · ${x.n} sedute</div>
       <div class="small muted">${x.diff >= 5 ? 'Il tempo si perde soprattutto nei cambi fra gli esercizi e nei recuperi allungati: con le superserie a 35′ e «Macchina occupata» si recupera qualcosa. La stima intanto impara dal tuo ritmo.' : x.diff <= -5 ? 'Finisci prima del previsto: puoi scegliere una durata più lunga e lasciare entrare supplementari e finale.' : 'Stima e realtà coincidono.'}</div></div></li>`).join('');
+  const pp = (x, k) => `${x.pre && hasNum(x.pre[k]) ? x.pre[k] + '→' : ''}${x.feel[k] ?? '—'}`;
   const fRows = rows.map(x => `<li><div class="nm" style="flex:1"><b>${dateIt(x.ts)}</b> · ${esc(sessLabel(x))}
-      <div class="small muted">energia ${x.feel.energy ?? '—'} · sonno ${x.feel.sleep ?? '—'} · ginocchio ${x.feel.knee ?? '—'}/10 · spalla ${x.feel.shoulder ?? '—'}/10</div></div></li>`).join('');
-  const painTxt = ['knee', 'shoulder'].filter(painRising).map(p => `<div class="notice" style="margin-top:10px">${p === 'knee' ? 'Ginocchio' : 'Spalla'}: dolore salito per due sedute di fila. Nelle prossime sedute l'app propone carichi ridotti di circa il 10% (o un gradino più facile) su ${p === 'knee' ? 'squat, affondi e leg extension' : 'spinte, alzate e tirate'}, finché il dolore non smette di salire. Se continua, senti il fisioterapista.</div>`).join('');
+      <div class="small muted">energia ${x.feel.energy ?? '—'} · sonno ${x.feel.sleep ?? '—'} · ginocchio ${pp(x, 'knee')}/10 · spalla ${pp(x, 'shoulder')}/10 · inguine ${pp(x, 'groin')}/10${x.pre ? ' (inizio→fine)' : ''}</div></div></li>`).join('');
+  const painTxt = ['knee', 'shoulder', 'groin'].filter(painRising).map(p => `<div class="notice" style="margin-top:10px">${PAIN_NAME[p]}: dolore salito per due sedute di fila. Nelle prossime sedute l'app propone carichi ridotti di circa il 10% (o un gradino più facile) su ${p === 'knee' ? 'squat, affondi e leg extension' : p === 'groin' ? 'esercizi che sforzano inguine e addome' : 'spinte, alzate e tirate'}, finché il dolore non smette di salire. Se continua, senti il fisioterapista.</div>`).join('');
   openModal(`<h2>Durata, sensazioni e dolore</h2>
     ${painTxt}
+    <h3>Effetto delle sedute sul dolore (8 settimane)</h3>
+    ${painEffectsHtml()}
     <h3>Durata reale e stimata</h3>
     <ul class="hist">${dRows || '<li class="small muted">Serve qualche seduta chiusa con questa versione: la stima viene salvata a fine seduta.</li>'}</ul>
     <h3>Sensazioni a fine seduta</h3>
@@ -7863,7 +7970,7 @@ function painStatusHtml() {
   return `<div class="card painstatus" style="margin-top:14px">
     <p class="small" style="margin:0"><b>Ginocchio, spalla e inguine</b></p>
     ${lines.length ? `<ul class="small" style="margin:6px 0 0 18px">${lines.join('')}</ul>` : '<p class="small muted" style="margin:6px 0 0">Nessun dolore segnalato che cambi la prossima seduta.</p>'}
-    <button class="btn ghost" id="painDayBtn" style="margin-top:10px">Segna dolore o fastidio</button>
+    <button class="btn ghost" id="painDayBtn" style="margin-top:10px">Segna il dolore (ginocchio, spalla, inguine)</button>
   </div>`;
 }
 
@@ -8042,9 +8149,9 @@ function renderHomeLunch() {
     $('#durKeep').onclick = () => closeModal(() => { S.durPref = PROGRAM_MIN; planCache = null; save(); renderHome(); });
     $('#durGo').onclick = () => closeModal(apply);
   });
-  if ($('#painDayBtn')) $('#painDayBtn').onclick = () => openPainModal({
-    title: 'Dolore o fastidio', sub: 'Come stanno ginocchio e spalla oggi? 0 nessun dolore, 10 il peggiore immaginabile. La prossima seduta si regola di conseguenza.',
-    onSave: (p, v) => { recordDayPain(p, v); renderHome(); } });
+  if ($('#painDayBtn')) $('#painDayBtn').onclick = () => openPainCheck({
+    title: 'Dolore oggi', sub: 'Come stanno ginocchio, spalla e inguine? La prossima seduta si regola di conseguenza.',
+    onSave: vals => { PAIN_PARTS.forEach(k => { if (hasNum(vals[k])) recordDayPain(k, vals[k]); }); renderHome(); } });
   // ogni riga dell'elenco apre la scheda illustrativa dell'esercizio
   document.querySelectorAll('[data-plan]').forEach(li => li.onclick = () => {
     const it = s.items[+li.dataset.plan];
@@ -8065,7 +8172,26 @@ function renderHomeLunch() {
     `Verranno registrati i ${s.items.length} esercizi di «${s.label}» alle dosi previste (${s.minutes} minuti), senza carichi. Serve quando l'hai svolta senza aprire l'app.`,
     'Segna come svolta', () => { snapForUndo(); const sid = markSessionDone(commit()); homeView = dayFrom === 'week' ? 'week' : null; homeSel = 'session'; renderHome(); offerUndo('Seduta segnata come svolta.'); offerGarmin(sid); });
   const begin = () => {
-    const go1 = () => startSession(commit());
+    // (9.19) prima di iniziare: dolore a ginocchio, spalla e inguine
+    const go1 = () => {
+      const s0 = commit();
+      const intr = interruptedFor(s0);
+      if ((intr && intr.resume) || !isProgramKind(s0.kind) || s0.kind === 'morning') { startSession(s0); return; }
+      openPainCheck({ title: 'Prima di iniziare', sub: 'Hai dolore adesso? La seduta si adatta prima di partire, e a fine seduta l\'app confronta i valori.',
+        noneLabel: 'Nessun dolore: inizia', okLabel: 'Salva e inizia', skipLabel: 'Salta il controllo',
+        onSkip: () => startSession(s0),
+        onSave: vals => {
+          recordPrePain(vals);
+          const s1 = todaySession(core ? 'core' : null);
+          const ch = prePainChanges(s0, s1, vals);
+          const go2 = () => { startSession(s1, { fresh: true }); if (current) { current.pre = vals; saveResume(); } };
+          if (!ch.length || !PAIN_PARTS.some(k => hasNum(vals[k]) && vals[k] >= PAIN_DISTRICT)) { go2(); if (ch.length) showToast(`<div>${ch.join('<br>')}</div>`, 4200); return; }
+          openModal(`<h2>La seduta di oggi si adatta</h2>${ch.map(t => `<p class="small">${t}</p>`).join('')}
+            <p class="small muted">Durante gli esercizi puoi segnare il dolore con il pulsante «Dolore»; a fine seduta l'app confronta con questi valori. Se il dolore non passa in pochi giorni, senti il medico o il fisioterapista.</p>
+            <button class="btn" id="ppGo" style="margin-top:10px">Inizia</button>`);
+          $('#ppGo').onclick = () => closeModal(go2);
+        } });
+    };
     if (current && !current.finished) {
       confirmAction('Sessione già in corso', 'Vuoi abbandonarla e iniziarne una nuova? Gli esercizi già conclusi restano nello storico.',
         'Inizia una nuova sessione', go1);
@@ -8318,7 +8444,8 @@ function renderSessionCore() {
     : `<div class="extraline small"><span>${it.extraSets ? `${it.sets - it.extraSets} previste + ${it.extraSets} in più` : `${it.sets} serie previste`}.</span>
         <span style="display:flex;gap:6px">${it.extraSets ? '<button class="btn ghost" id="extraLess" aria-label="Togli una serie in più">−</button>' : ''}<button class="btn ghost" id="extraHere">+ una serie in più</button></span></div>`;
   // (8.3) dolore segnato su questo esercizio
-  const painBox = it.pain ? `<div class="${it.pain.v >= PAIN_STRONG ? 'warnbox' : 'notice'} painbox">${PAIN_NAME[it.pain.part]} ${it.pain.v}/10 segnato alla serie ${it.pain.set + 1 > it.sets ? it.sets : it.pain.set + 1}: ${
+  const others = it.painAll ? PAIN_PARTS.filter(k => hasNum(it.painAll[k]) && !(it.pain && it.pain.part === k)).map(k => `${PAIN_NAME[k].toLowerCase()} ${it.painAll[k]}`).join(', ') : '';
+  const painBox = it.pain ? `<div class="${it.pain.v >= PAIN_STRONG ? 'warnbox' : 'notice'} painbox">${PAIN_NAME[it.pain.part]} ${it.pain.v}/10${others ? ` (${others})` : ''} segnato alla serie ${it.pain.set + 1 > it.sets ? it.sets : it.pain.set + 1}: ${
     it.pain.v >= PAIN_STRONG ? 'fermati con questo esercizio: cambialo o chiudilo.' : it.pain.v >= PAIN_LIGHT ? 'serie rimanenti più leggere; la prossima volta l\'esercizio parte più leggero.' : 'lieve, continua se non sale.'}</div>` : '';
 
   $('#view-session').innerHTML = `
@@ -8395,8 +8522,10 @@ function renderSessionCore() {
         <button class="btn ghost" id="dayPlanBtn">Programma di oggi</button>
       </div>
       <div class="btn-row" style="margin-top:10px">
-        <button class="btn ghost painbtn" id="painBtn">Dolore o fastidio (ginocchio, spalla, inguine)</button>
+        <button class="btn ghost painbtn" id="painBtn">Dolore in questo esercizio (0-10)</button>
       </div>
+      ${hasNum(c.lastClosed) && c.lastClosed !== c.pos && s.items[c.lastClosed] && exById(s.items[c.lastClosed].exId) ? `<div class="btn-row" style="margin-top:8px">
+        <button class="btn ghost painbtn" id="painPrevBtn">Dolore in «${esc(exById(s.items[c.lastClosed].exId).name)}», appena concluso</button></div>` : ''}
       <p class="small muted" style="margin-top:14px">${esc(it.source)}${it.note ? ' · ' + esc(it.note) : ''}</p>
       <button class="btn ghost" id="abortBtn" style="margin-top:14px">Interrompi</button>
     </div>`;
@@ -8466,10 +8595,19 @@ function renderSessionCore() {
   if ($('#extraNext')) $('#extraNext').onclick = () => { captureLoad(); stopTimer(); concludeExercise(); };
   if ($('#extraLess')) $('#extraLess').onclick = () => { captureLoad(); removeExtraSet(c.pos); };
   // (8.3) dolore durante l'esercizio
-  $('#painBtn').onclick = () => { captureLoad(); openPainModal({
-    part: partOfEx(ex) || (it.pain && it.pain.part) || 'shoulder',
-    title: `Dolore o fastidio · ${ex.name}`,
-    onSave: (p, v) => sessionPain(it, ex, p, v) }); };
+  // (9.19) tre scale numeriche in una finestra, aperta solo dal pulsante
+  $('#painBtn').onclick = () => { captureLoad(); openPainCheck({
+    title: `Dolore durante: ${ex.name}`, sub: 'Quanto dolore ti ha dato questo esercizio? Le serie che restano e la prossima volta si regolano di conseguenza.',
+    initial: it.painAll || (it.pain ? { [it.pain.part]: it.pain.v } : null), ref: c.pre,
+    onSave: vals => sessionPainMulti(it, ex, vals) }); };
+  // e per l'esercizio appena concluso, mentre scorre il recupero
+  if ($('#painPrevBtn')) $('#painPrevBtn').onclick = () => {
+    const pit = s.items[c.lastClosed], pex = pit && exById(pit.exId);
+    if (!pit || !pex) return;
+    openPainCheck({ title: `Dolore durante: ${pex.name}`, sub: 'Esercizio appena concluso: quanto dolore ti ha dato?',
+      initial: pit.painAll || (pit.pain ? { [pit.pain.part]: pit.pain.v } : null), ref: c.pre,
+      onSave: vals => sessionPainMulti(pit, pex, vals) });
+  };
 
   /* Conclude la serie in corso e avvia il recupero.
      Il conteggio avanza solo qui, di una serie per volta, e l'esercizio si
@@ -8871,8 +9009,37 @@ function openDayPlan() {
   });
 }
 
+/* (9.19) Tre distretti insieme: ogni valore si registra come prima; sulla
+   registrazione dell'esercizio restano tutti (painAll) e, per la regola del
+   «parte più leggero la volta dopo», il distretto che l'esercizio carica (o
+   il più alto se non ne carica nessuno). */
+function sessionPainMulti(it, ex, vals) {
+  const c = current;
+  if (!c || c.finished) return;
+  const pos = c.sess.items.indexOf(it);
+  if (pos < 0) return;
+  it.painAll = Object.assign({}, it.painAll || {});
+  const own = partOfEx(ex);
+  let main = null;
+  PAIN_PARTS.forEach(k => {
+    if (!hasNum(vals[k])) return;
+    it.painAll[k] = Math.max(hasNum(it.painAll[k]) ? it.painAll[k] : -1, vals[k]);
+    S.painLog = Array.isArray(S.painLog) ? S.painLog : [];
+    S.painLog.push({ ts: Date.now(), part: k, v: vals[k], when: 'set', exId: it.exId, sid: c.started, sIdx: c.sess.idx, set: c.setsDone[pos] });
+  });
+  PAIN_PARTS.forEach(k => { if (hasNum(it.painAll[k]) && (main === null || k === own || (main !== own && it.painAll[k] > it.painAll[main]))) main = k; });
+  const ref = c.logRef[pos];
+  if (main !== null) {
+    // il valore che regola l'esercizio passa da sessionPain (alleggerimento, stop)
+    const v = it.painAll[main];
+    it.pain = null;
+    sessionPain(it, ex, main, v, true);
+  }
+  if (ref !== null && ref !== undefined && S.logs[ref]) S.logs[ref].painAll = Object.assign({}, it.painAll);
+  saveResume(); save();
+}
 /* (8.3) Dolore segnato durante un esercizio della seduta in corso. */
-function sessionPain(it, ex, part, v) {
+function sessionPain(it, ex, part, v, fromMulti) {
   const c = current;
   if (!c || c.finished) return;
   const pos = c.sess.items.indexOf(it);
@@ -8880,7 +9047,7 @@ function sessionPain(it, ex, part, v) {
   const prev = it.pain && it.pain.part === part ? it.pain.v : -1;
   it.pain = { part, v: Math.max(prev, v), set: c.setsDone[pos] };
   S.painLog = Array.isArray(S.painLog) ? S.painLog : [];
-  S.painLog.push({ ts: Date.now(), part, v, when: 'set', exId: it.exId, sid: c.started, sIdx: c.sess.idx, set: c.setsDone[pos] });
+  if (!fromMulti) S.painLog.push({ ts: Date.now(), part, v, when: 'set', exId: it.exId, sid: c.started, sIdx: c.sess.idx, set: c.setsDone[pos] });
   // esercizio già registrato: il dolore va anche sulla registrazione
   const ref = c.logRef[pos];
   if (ref !== null && ref !== undefined && S.logs[ref]) S.logs[ref].pain = Object.assign({}, it.pain);
@@ -8981,7 +9148,8 @@ function saveResume() {
     focusKey: c.sess.focusKey, lunchLabel: c.sess.lunchLabel, run: c.sess.run || null, mode: c.sess.mode || null,
     setsDone: c.setsDone, loads: c.loads, feedback: c.feedback,
     repsDone: c.repsDone, rir: c.rir, logRef: c.logRef, setLog: c.setLog,
-    review: !!c.review, dirty: c.dirty || {}
+    review: !!c.review, dirty: c.dirty || {},
+    pre: c.pre || null, lastClosed: hasNum(c.lastClosed) ? c.lastClosed : null      // (9.19)
   };
   save();
 }
@@ -9009,7 +9177,7 @@ function restoreSession(r) {
               rir: r.rir || r.items.map(() => null),
               setLog: r.setLog || r.items.map(() => []),
               review: !!r.review, dirty: r.dirty || {},
-              started: r.started };
+              started: r.started, pre: r.pre || null, lastClosed: hasNum(r.lastClosed) ? r.lastClosed : null };
   requestWakeLock(); unlockAudio();
   go('session'); renderSession();
 }
@@ -9105,6 +9273,7 @@ function removeExtraSet(pos) {
 function concludeExercise(inChain) {
   const c = current, s = c.sess;
   const it = s.items[c.pos], ex = exById(it.exId);
+  c.lastClosed = c.pos;              // (9.19) per il dolore dell'esercizio appena concluso
   const last = nextOpenAfter(c, c.pos) < 0;
   if (!inChain) stopTimer();
   nextExercise();
@@ -9177,6 +9346,7 @@ function logExercise(pos) {
                   setsPlanned: it.sets - (it.extraSets || 0),         // per la valutazione in Home
                   ...(it.extraSets ? { extraSets: it.extraSets } : {}),   // (8.7) serie fatte oltre al previsto
                   ...(it.pain ? { pain: Object.assign({}, it.pain) } : {}),   // (8.3) dolore segnato durante l'esercizio
+                  ...(it.painAll ? { painAll: Object.assign({}, it.painAll) } : {}),   // (9.19) tutti i distretti
                   ...(painAdjAt(pos) ? { painAdj: painAdjAt(pos) } : {}),        // (8.4) carico proposto alleggerito per il dolore
                   ...(it.block === 'spartan' ? { spartan: true } : {}) };   // (7S 0) fuori dal volume dei gruppi
   // valutazione automatica rispetto alla registrazione precedente dello stesso esercizio
@@ -9284,17 +9454,23 @@ function endSession() {
     <h2>${current && current.partial ? 'Seduta conclusa in parte' : 'Sessione completata'}</h2>
     <p class="small muted">${esc(s.label)} · ${mins} minuti effettivi.${current && current.partial ? ' Restano registrati gli esercizi e le serie che hai fatto.' : ''}</p>
     ${/* (9.3) i dati del Garmin in cima: dopo le sensazioni restavano sotto, fuori dallo schermo */ s.type === 'cardio' ? garminFieldsHtml(null, { run: !!s.run }) : ''}
-    ${s.kind === 'core' ? '' : `<p class="small muted" style="margin:10px 0 4px">Com'è andata? Bastano due tocchi, tutto facoltativo.</p>${feelPickerHtml()}`}
-    <div class="field"><label>Note</label><input id="sNote" type="text" placeholder="sensazioni, ginocchio, ecc."></div>
+    ${s.kind === 'core' ? '' : `<h3 style="font-size:16px;margin:12px 0 2px">Dolore adesso</h3>
+      <p class="small muted" style="margin:0 0 4px">0 nessun dolore · 10 il peggiore.${current && current.pre ? ' Accanto, i valori segnati prima di iniziare: l\'app confronta e indica gli esercizi che lo fanno salire.' : ''}</p>
+      <div class="feel">${painRowsHtml('feel', null, current && current.pre)}</div>
+      <button class="btn ghost" id="painNoneEnd" style="margin-top:6px">Nessun dolore</button>
+      <p class="small muted" style="margin:12px 0 4px">Com'è andata? Bastano due tocchi, tutto facoltativo.</p>${feelPickerHtml(true)}`}
+    <div class="field"><label>Note</label><input id="sNote" type="text" placeholder="altre note (il dolore si segna con i numeri qui sopra)"></div>
     <button class="btn" id="saveSession">Salva e chiudi</button>
     <button class="btn ghost" id="skipSave" style="margin-top:10px">Chiudi senza note</button>
     ${s.kind === 'core' || (current && current.partial) ? '' : `<button class="btn ghost" id="addMore" style="margin-top:10px">Ho ancora tempo: aggiungi esercizi</button>`}
   `);
   const feel = {};
   bindFeelPicker(feel);
+  if ($('#painNoneEnd')) $('#painNoneEnd').onclick = () => PAIN_PARTS.forEach(k => { if (feel[k] !== 0) { const bt = document.querySelector(`[data-feel="${k}"] [data-v="0"]`); if (bt) bt.click(); } });
   // (8.3) il dolore segnato durante la seduta precompila ginocchio e spalla
   ['knee', 'shoulder', 'groin'].forEach(p => {
-    const vs = s.items.filter(x => x.pain && x.pain.part === p).map(x => x.pain.v);
+    const vs = s.items.filter(x => x.pain && x.pain.part === p).map(x => x.pain.v)
+      .concat(s.items.filter(x => x.painAll && hasNum(x.painAll[p])).map(x => x.painAll[p]));   // (9.19) tutti i distretti
     if (!vs.length) return;
     const b = document.querySelector(`[data-feel="${p}"] [data-v="${Math.max(...vs)}"]`);
     if (b) b.click();
@@ -9307,6 +9483,7 @@ function endSession() {
       label: s.label, kind: s.kind, minutes: mins,
       est: s.minutes || estimateMinutes(s.items), budget: s.budget || null,     // (8) durata stimata
       ...(hasFeel ? { feel: Object.assign({ energy: null, sleep: null, knee: null, shoulder: null, groin: null }, feel) } : {}),
+      ...(current && current.pre ? { pre: Object.assign({}, current.pre) } : {}),    // (9.19) dolore prima di iniziare
       ...(s.kind === 'morning' ? { mWeek: s.mWeek, mDay: s.mDay, mFocus: s.focusKey, mLunch: s.lunchLabel } : {}),
       ...(s.cool ? { cool: s.cool } : {}),
       // (9.5) interrotta e conclusa lì: le serie previste (esclusi gli
@@ -9328,6 +9505,16 @@ function endSession() {
     clearResume();                     // la seduta è chiusa: niente da riprendere
     if (weekDone) takeSnapshot(weekDone);
     save();
+    // (9.19) dolore: fine seduta contro inizio
+    const preV = current && current.pre;
+    if (preV && hasFeel) {
+      const ups = PAIN_PARTS.filter(k => hasNum(preV[k]) && hasNum(feel[k]) && feel[k] - preV[k] >= 2).map(k => {
+        const exs = S.logs.filter(l => l.sid === sid && partOfEx(exById(l.exId)) === k).map(l => l.name);
+        return `<b>${PAIN_NAME[k]}</b> da ${preV[k]} a ${feel[k]}${exs.length ? `: lo hanno caricato ${esc(exs.join(', '))}` : ''}`;
+      });
+      const downs = PAIN_PARTS.filter(k => hasNum(preV[k]) && hasNum(feel[k]) && preV[k] - feel[k] >= 2).map(k => `${PAIN_NAME[k]} da ${preV[k]} a ${feel[k]}`);
+      if (ups.length || downs.length) setTimeout(() => showToast(`<div>${ups.length ? `Dolore salito durante la seduta: ${ups.join('; ')}. La prossima seduta si regola; trovi il quadro in Progressi › Durata, sensazioni e dolore.` : ''}${downs.length ? `${ups.length ? '<br>' : ''}Dolore sceso durante la seduta: ${esc(downs.join(', '))}.` : ''}</div>`, 7000), 1600);
+    }
 
     // statistiche della seduta appena chiusa, per il pop up di complimenti
     const done = S.logs.filter(l => l.sid === sid);

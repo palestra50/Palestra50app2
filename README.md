@@ -213,6 +213,20 @@ Da *Oggi* (sotto il calendario), dalla pagina *Progressi* e dal riquadro *Il per
 
 Nel riepilogo di fine seduta, *Ho ancora tempo: aggiungi esercizi*. Si dichiara quanto tempo resta (5, 10 o 15 minuti) e l'app propone quattro esercizi sui **gruppi più indietro** rispetto al volume previsto per la settimana, con le serie che stanno davvero in quei minuti (tempo di preparazione compreso). Toccandone uno si torna nella seduta, che riprende da quell'esercizio e si chiude normalmente.
 
+### Dolore prima, durante e dopo la seduta, con numeri (9.19)
+
+- **Prima di iniziare**: alla pressione di «Inizia la sessione», per le sedute del programma (forza, aerobica, mobilità), si apre una finestra con tre scale da 0 a 10: ginocchio, spalla e inguine. Pulsanti: «Nessun dolore: inizia», «Salva e inizia», «Salta il controllo». I valori (`S.painLog`, `when: 'pre'`) contano subito, come quelli segnati da Oggi:
+  - ≥5 alleggerisce di circa il 10%, o di un gradino, gli esercizi del distretto;
+  - ≥7 (inguine ≥4) passa a esercizi più tollerabili.
+  
+  Se qualcosa cambia, una finestra elenca gli esercizi alleggeriti o sostituiti prima di partire. Non si chiede quando si riprende una seduta interrotta.
+- **Durante e alla fine di un esercizio**: nessuna domanda dopo ogni serie. C'è il pulsante «Dolore in questo esercizio (0-10)» e, dopo la chiusura di un esercizio, «Dolore in «…», appena concluso». Entrambi aprono la stessa finestra con le tre scale, con accanto i valori di partenza. Sulla registrazione restano tutti i valori (`painAll`). Il valore del distretto che l'esercizio carica regola le serie rimanenti e la volta dopo, come dalla 8.3.
+- **A fine seduta**: in cima c'è «Dolore adesso», con le tre scale, i valori di inizio accanto e il pulsante «Nessun dolore». Le scale partono dal dolore segnato sugli esercizi. La seduta registra `pre` (inizio) e `feel` (fine). Se un distretto sale di 2 o più, un messaggio indica gli esercizi della seduta che lo caricavano; se scende, lo dice.
+- **Valutazione dell'effetto**: in Progressi › «Durata, sensazioni e dolore» c'è la nuova sezione «Effetto delle sedute sul dolore (8 settimane)». Per ogni distretto mostra la variazione media fra inizio e fine seduta, le sedute con un aumento di 2 o più e gli esercizi da tenere d'occhio, cioè quelli presenti nelle sedute con il dolore salito o con dolore ≥4 segnato. L'elenco delle sensazioni mostra «inizio→fine» per i tre distretti.
+- **Da Oggi**: «Segna il dolore» usa la stessa finestra a tre scale.
+- **La nota scritta** resta per altro: il suggerimento ora dice che il dolore si segna con i numeri.
+- Soglie: regola operativa dell'app, come dalla 8.3. Nuova prova `t919a.mjs`.
+
 ### Trazioni nel giorno del volume (9.18)
 
 - **Il problema (screenshot del 25/11)**: nella tappa «Prime ripetizioni» il giorno del volume (5-8 ripetizioni, «volume assistito, band o macchina») ha proposto le trazioni complete 2×7, con un massimo registrato di 5 e l'ultima seduta 3-4 ripetizioni a RIR 0. Le trazioni complete fanno parte anche del gruppo del volume, e con la rotazione del nuovo blocco erano state scelte, prendendo le ripetizioni del volume assistito. Il consiglio sotto («consolida questo gradino») contraddiceva il numero.
