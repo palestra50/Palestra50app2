@@ -213,6 +213,21 @@ Da *Oggi* (sotto il calendario), dalla pagina *Progressi* e dal riquadro *Il per
 
 Nel riepilogo di fine seduta, *Ho ancora tempo: aggiungi esercizi*. Si dichiara quanto tempo resta (5, 10 o 15 minuti) e l'app propone quattro esercizi sui **gruppi più indietro** rispetto al volume previsto per la settimana, con le serie che stanno davvero in quei minuti (tempo di preparazione compreso). Toccandone uno si torna nella seduta, che riprende da quell'esercizio e si chiude normalmente.
 
+### Apertura senza rete più robusta (9.20)
+
+- **Il problema (28/11)**: staccando il telefono dalla rete l'app non si apriva. Le cause, riprodotte con Chromium (WebKit non è disponibile nel banco di prova):
+  - *rete appesa*: con un Wi-Fi senza internet o un segnale debolissimo le richieste non falliscono, restano in attesa. La strategia «prima la rete» non aveva un limite di tempo, quindi la 9.19 dopo 20 secondi era ancora ferma;
+  - *errori salvati come copia*: si salvavano anche le risposte di errore. Un «file non trovato» preso mentre GitHub pubblicava i file nuovi sostituiva la copia buona, e senza rete l'app non partiva;
+  - *risposte dopo un reindirizzamento*: Safari rifiuta di usarle per aprire la pagina.
+- **Ora (`sw.js`)**:
+  - se la rete non risponde entro 3 s si usa la copia salvata, e la rete in ritardo aggiorna la copia per la volta dopo;
+  - si salvano solo risposte valide; le risposte dopo un reindirizzamento si salvano «pulite»;
+  - la ricerca nella copia ignora parametri e intestazioni variabili, e l'apertura ricade su index.html;
+  - l'installazione scarica i file senza cache HTTP e viene rifiutata se ne manca uno: in quel caso resta la versione precedente, intera;
+  - senza copia e senza rete compare una pagina che spiega cosa fare, al posto della pagina bianca.
+- **`app.js`**: se i dati non si caricano, compare un messaggio chiaro con «Riprova».
+- **Prova `off3.mjs`** (senza rete, indirizzo con parametri, rete appesa, 404 durante la pubblicazione, nessuna copia): tutto superato; la 9.19 falliva 3 casi su 5.
+
 ### Dolore prima, durante e dopo la seduta, con numeri (9.19)
 
 - **Prima di iniziare**: alla pressione di «Inizia la sessione», per le sedute del programma (forza, aerobica, mobilità), si apre una finestra con tre scale da 0 a 10: ginocchio, spalla e inguine. Pulsanti: «Nessun dolore: inizia», «Salva e inizia», «Salta il controllo». I valori (`S.painLog`, `when: 'pre'`) contano subito, come quelli segnati da Oggi:

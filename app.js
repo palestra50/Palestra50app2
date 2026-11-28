@@ -12224,7 +12224,10 @@ function registerServiceWorker() {
   bootVersionChanged = !!APP_VER && !!S.seenVersion && S.seenVersion !== APP_VER;   // (8.9) apertura già con la versione nuova
   try { await loadData(); }
   catch (e) {
-    document.body.innerHTML = '<p style="padding:24px">Impossibile caricare i dati degli esercizi. Apri l\'app da un server web (o dalla schermata Home dopo l\'installazione), non da file locale.</p>';
+    // (9.20) messaggio chiaro senza rete: prima restava la schermata iniziale
+    document.body.innerHTML = '<div style="padding:24px;font:16px -apple-system,sans-serif"><h2>Palestra 50</h2><p>' + (navigator.onLine === false
+      ? 'Senza rete i file dell\'app non sono disponibili su questo telefono. Riaprila una volta con la rete: da quel momento funziona anche offline. I tuoi dati non sono stati toccati.'
+      : 'Impossibile caricare i dati degli esercizi. Chiudi l\'app e riaprila; se succede ancora, aprila da Safari e aggiungila di nuovo alla schermata Home dopo aver esportato il backup.') + '</p><button onclick="location.reload()" style="margin-top:12px;padding:12px 18px;font:inherit;border-radius:10px">Riprova</button></div>';
     return;
   }
   await initStore();               // archivio dei risultati (IndexedDB)
