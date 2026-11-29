@@ -2433,13 +2433,14 @@ function applyCare(pool) {
   return pool;
 }
 
-function pickFrom(pool, rotation, used) {
+function pickFrom(pool, rotation, used, noRepeat) {
   if (!pool.length) return null;
   for (let k = 0; k < pool.length; k++) {
     const cand = pool[(rotation + k) % pool.length];
     if (!used.has(cand.id)) { used.add(cand.id); return cand; }
   }
-  return pool[rotation % pool.length];
+  // (9.21) con noRepeat niente ripiego su un esercizio già nella seduta
+  return noRepeat ? null : pool[rotation % pool.length];
 }
 
 /* ---------------------------------------------------------------------------
@@ -2862,7 +2863,17 @@ function buildStrength(meta, budget) {
       const cyc = slot.cycle.map(id => pool.find(e => e.id === id)).filter(Boolean);
       if (cyc.length) { pool = cyc; rot = (meta.blockNo || meta.mesocycle) + (slot.cycleOffset || 0); }
     }
-    const ex = pickFrom(pool, rot, used);
+    // (9.21) mai lo stesso esercizio due volte nella seduta: prima il
+    // ripiego sceglieva uno già usato quando le alternative dello slot erano
+    // finite (Forza C a casa e in viaggio: «Alzate laterali con band» in due
+    // superserie). Ora si prova con gli altri esercizi dello stesso schema,
+    // poi lo slot resta vuoto (il tempo va ai supplementari e al resto)
+    let ex = pickFrom(pool, rot, used, true);
+    if (!ex) {
+      const d1 = metaDate(meta);
+      const wide = slotPool(slot.patterns).filter(e => !(e.newFrom && d1 < isoNoon(e.newFrom)) && !e.focusOnly && !used.has(e.id));
+      ex = pickFrom(slot.ss ? (wide.filter(e => e.load !== 'time').length ? wide.filter(e => e.load !== 'time') : wide) : wide, rot, used, true);
+    }
     if (!ex) return;
     let goalKey = slot.goal || dayGoal;
     // (8.7) slot con un muscolo preciso ripiegato sullo schema generico (per

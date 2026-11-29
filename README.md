@@ -213,6 +213,12 @@ Da *Oggi* (sotto il calendario), dalla pagina *Progressi* e dal riquadro *Il per
 
 Nel riepilogo di fine seduta, *Ho ancora tempo: aggiungi esercizi*. Si dichiara quanto tempo resta (5, 10 o 15 minuti) e l'app propone quattro esercizi sui **gruppi più indietro** rispetto al volume previsto per la settimana, con le serie che stanno davvero in quei minuti (tempo di preparazione compreso). Toccandone uno si torna nella seduta, che riprende da quell'esercizio e si chiude normalmente.
 
+### Mai lo stesso esercizio due volte nella seduta (9.21)
+
+- **Il problema (29/11)**: nella Forza C a casa «Alzate laterali con band» compariva due volte, in due superserie diverse. Quando tutte le alternative di una posizione erano già nella seduta, la scelta (`pickFrom`) ripiegava su un esercizio già usato. Succede con poche alternative: in viaggio con le sole loop band (sempre, Forza C, tutte le settimane), e a casa quando la scelta si restringe, per esempio per esercizi segnati «mi dà fastidio», per le precauzioni attive o per un dolore segnato prima della seduta.
+- **Ora**: se le alternative di una posizione sono finite, si prova con gli altri esercizi dello stesso schema di movimento non ancora usati; se non ce ne sono, la posizione resta vuota e il tempo va ai supplementari e al resto. «Cambia esercizio» escludeva già gli esercizi presenti nella seduta.
+- **Prova `t921a.mjs`**: Forza C a casa e in viaggio, settimane 11-14, 35-50 minuti; poi palestra, casa e viaggio con il 10-40% degli esercizi esclusi a caso (1836 sedute). Nessun doppione e nessun errore; la 9.20 falliva entrambi i controlli. Nelle sedute aerobiche la stessa macchina per riscaldamento, lavoro e defaticamento è voluta e non conta come doppione.
+
 ### Apertura senza rete più robusta (9.20)
 
 - **Il problema (28/11)**: staccando il telefono dalla rete l'app non si apriva. Le cause, riprodotte con Chromium (WebKit non è disponibile nel banco di prova):
