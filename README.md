@@ -213,6 +213,22 @@ Da *Oggi* (sotto il calendario), dalla pagina *Progressi* e dal riquadro *Il per
 
 Nel riepilogo di fine seduta, *Ho ancora tempo: aggiungi esercizi*. Si dichiara quanto tempo resta (5, 10 o 15 minuti) e l'app propone quattro esercizi sui **gruppi più indietro** rispetto al volume previsto per la settimana, con le serie che stanno davvero in quei minuti (tempo di preparazione compreso). Toccandone uno si torna nella seduta, che riprende da quell'esercizio e si chiude normalmente.
 
+### Modalità di isolamento di iOS: storico senza perdite (9.22)
+
+- **Il problema (30/11)**: con la Modalità di isolamento (Lockdown Mode) attiva e senza rete l'app non si avviava. Fonti aperte il 30/11/2026:
+  - WebKit, bug 266363: «As of iOS 17.0, Safari disables IndexedDB in Lockdown Mode», stato NEW;
+  - WebKit, bug 249262 e 256665: i service worker in Lockdown Mode sono stati disattivati e poi riattivati, maggio 2023;
+  - Apple, supporto 105120: «alcune tecnologie web complesse sono bloccate», e la modalità si può togliere a un'app da Impostazioni › Privacy e sicurezza › Modalità di isolamento › Personalizza i siti web.
+  
+  Nel banco di prova non c'è WebKit, quindi l'iPhone in modalità isolamento non si può riprodurre; il comportamento senza IndexedDB sì.
+- **Difetto trovato**: dalla 8.x lo storico vive in IndexedDB e in localStorage restava vuoto. Senza IndexedDB l'app partiva con lo storico vuoto (carichi e stelle calcolati sul nulla). Le sedute registrate in quella condizione **andavano perse** al ritorno dell'archivio, perché all'avvio l'archivio, più lungo, sostituiva i record invece di unirli. Verificato sulla 9.21: 406 + 8 registrazioni → 406.
+- **Ora**:
+  - **copia ridotta in localStorage** (`logsTail`): le ultime 4 registrazioni di ogni esercizio e tutte quelle degli ultimi 21 giorni, circa 280 su 406. Senza archivio l'app lavora su questa copia: carichi e stelle restano affidabili, i grafici sono parziali;
+  - **unione, non sostituzione** (`initStore`): all'avvio i record dell'archivio e quelli in localStorage si uniscono per chiave (data, esercizio, seduta), e a parità vale quello più recente. Le sedute fatte senza archivio entrano nello storico, e un messaggio lo conferma («unite N registrazioni»);
+  - **avviso all'avvio** («Storico non disponibile») con il percorso per escludere l'app dalla Modalità di isolamento;
+  - **backup**: l'esportazione avverte che il file sarebbe incompleto; la copia ridotta non finisce nel file.
+- Nuova prova `t922a.mjs`, con archivio attivo, poi disattivato e senza rete (avvio, avviso, seduta registrata), poi di nuovo attivo (unione completa, nessun doppione, ordine per data).
+
 ### Mai lo stesso esercizio due volte nella seduta (9.21)
 
 - **Il problema (29/11)**: nella Forza C a casa «Alzate laterali con band» compariva due volte, in due superserie diverse. Quando tutte le alternative di una posizione erano già nella seduta, la scelta (`pickFrom`) ripiegava su un esercizio già usato. Succede con poche alternative: in viaggio con le sole loop band (sempre, Forza C, tutte le settimane), e a casa quando la scelta si restringe, per esempio per esercizi segnati «mi dà fastidio», per le precauzioni attive o per un dolore segnato prima della seduta.

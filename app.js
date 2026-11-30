@@ -171,19 +171,53 @@ function idbWrite(logs) {
   } catch (e) {}
 }
 
+/* (9.22) Copia ridotta dello storico per localStorage. */
+function logsTailOf(logs) {
+  const lim = Date.now() - 21 * 864e5, per = {}, out = [];
+  for (let i = (logs || []).length - 1; i >= 0; i--) {
+    const l = logs[i]; if (!l) continue;
+    per[l.exId] = (per[l.exId] || 0) + 1;
+    if (per[l.exId] <= 4 || l.ts >= lim) out.push(l);
+  }
+  return out.reverse();
+}
+const logKey = l => [l.ts, l.exId, l.sid || '', l.sIdx == null ? '' : l.sIdx].join('|');
+/* (9.22) stato dell'archivio: null = normale, 'tail' = solo la copia ridotta,
+   'none' = nessuno storico disponibile */
+let storeDegraded = null;
 /* All'avvio: apre l'archivio, recupera i record e li fonde con quelli ancora
-   in localStorage (migrazione una tantum, senza perdere nulla). */
+   in localStorage, senza perdere nulla. */
 async function initStore() {
   idb = await idbOpen();
   idbReady = !!idb;
-  if (!idb) return;
+  if (!idb) {
+    // (9.22) archivio non disponibile (Modalità di isolamento di iOS): si
+    // lavora sulla copia ridotta; le sedute nuove restano in localStorage e
+    // si uniscono all'archivio quando torna disponibile
+    if (S.idbMigrated) {
+      const tail = Array.isArray(S.logsTail) ? S.logsTail : [];
+      const have = new Set((S.logs || []).map(logKey));
+      S.logs = tail.filter(l => !have.has(logKey(l))).concat(S.logs || []).sort((a, b) => a.ts - b.ts);
+      storeDegraded = tail.length ? 'tail' : 'none';
+    }
+    return;
+  }
   const rows = await idbAll();
   if (rows === null) return;
   const clean = rows.map(r => { const o = Object.assign({}, r); delete o.k; return o; });
-  if (clean.length && clean.length >= (S.logs || []).length) {
-    S.logs = clean;                       // l'archivio è la fonte più aggiornata
-  } else if ((S.logs || []).length) {
-    idbWrite(S.logs);                     // prima migrazione da localStorage
+  // (9.22) unione, non sostituzione: prima l'archivio, se più lungo, prendeva
+  // il posto dei record in localStorage, e le sedute registrate mentre
+  // l'archivio non era disponibile andavano perse. A parità di record vale
+  // quello in localStorage, scritto dopo.
+  const mine = S.logs || [];
+  if (!clean.length) { if (mine.length) idbWrite(mine); }
+  else if (!mine.length) S.logs = clean;
+  else {
+    const map = new Map(clean.map(l => [logKey(l), l]));
+    let added = 0;
+    mine.forEach(l => { const k = logKey(l); if (!map.has(k)) added++; map.set(k, l); });
+    S.logs = [...map.values()].sort((a, b) => a.ts - b.ts);
+    if (added) { idbWrite(S.logs); S.storeMerged = { ts: Date.now(), n: added }; }
   }
   S.idbMigrated = true;
   save();
@@ -304,7 +338,12 @@ function save() {
     // i record di allenamento vivono in IndexedDB: in localStorage resta tutto
     // il resto, così il salvataggio delle impostazioni non riscrive lo storico
     if (idbReady) {
-      const light = Object.assign({}, S, { logs: [] });
+      // (9.22) con l'archivio attivo resta in localStorage una copia ridotta
+      // dello storico (le ultime 4 registrazioni di ogni esercizio e tutte
+      // quelle degli ultimi 21 giorni): se IndexedDB non è disponibile
+      // (Modalità di isolamento di iOS) carichi e valutazioni hanno comunque
+      // un riferimento, e nulla si perde
+      const light = Object.assign({}, S, { logs: [], logsTail: logsTailOf(S.logs) });
       localStorage.setItem(KEY, JSON.stringify(light));
       // riscrivere migliaia di record a ogni salvataggio costava quanto tutto
       // il resto messo insieme: ora si riscrive solo quando qualcosa è cambiato
@@ -11279,7 +11318,7 @@ function renderSettings() {
     'Esporta il CSV', exportCsv);
   document.querySelectorAll('[data-snap]').forEach(b => b.onclick = () => restoreSnapshot(+b.dataset.snap));
   $('#exportBtn').onclick = () => dangerAction('Esportare i tuoi dati?',
-    `Verrà creato un file con ${S.logs.length} esercizi registrati, ${S.sessionLog.length} sedute e le tue impostazioni. Nella condivisione scegli «Salva in File» e la cartella ${BACKUP_PATH}: chiunque acceda a quella cartella può leggerlo.`,
+    `${storeDegraded ? '<b>Attenzione: lo storico completo non è disponibile (Modalità di isolamento?), il backup sarebbe incompleto. Esporta dopo aver escluso l\'app dalla Modalità di isolamento.</b> ' : ''}Verrà creato un file con ${S.logs.length} esercizi registrati, ${S.sessionLog.length} sedute e le tue impostazioni. Nella condivisione scegli «Salva in File» e la cartella ${BACKUP_PATH}: chiunque acceda a quella cartella può leggerlo.`,
     'Esporta il backup', exportData);
   $('#importBtn').onclick = () => dangerAction('Importare un backup?',
     `Il file scelto sostituirà i dati ora presenti sul telefono: ${S.logs.length} esercizi registrati e ${S.sessionLog.length} sedute andranno persi. Se ti servono ancora, esporta prima un backup.`,
@@ -11316,7 +11355,7 @@ function exportData(after) {
   S.lastExport = Date.now(); save();
   // (8) data e versione nel file: il ripristino guidato le mostra
   deliverFile(`palestra50-${new Date().toISOString().slice(0, 10)}.json`,
-              JSON.stringify(Object.assign({}, S, { exportedAt: Date.now(), appVersion: APP_VER }), null, 2), 'application/json');
+              JSON.stringify(Object.assign({}, S, { logsTail: undefined, exportedAt: Date.now(), appVersion: APP_VER }), null, 2), 'application/json');
   if (typeof after === 'function') after(); else if (document.getElementById('view-settings') && document.getElementById('view-settings').classList.contains('active')) renderSettings();
 }
 /* (8) BACKUP DEL FINE SETTIMANA. Sabato e domenica, se l'ultimo backup ha più
@@ -12199,6 +12238,19 @@ function showUpdatedPopup(then) {
   $('#updOk').onclick = () => { S.seenVersion = APP_VER; save(); closeModal(next); };
   return true;
 }
+/* (9.22) Archivio dello storico (IndexedDB) non disponibile: succede con la
+   Modalità di isolamento di iOS, che lo disattiva (WebKit, bug 266363) e
+   blocca altre tecnologie web, fra cui quelle che servono all'avvio senza
+   rete. L'app resta usabile sulla copia ridotta e lo dice. */
+function storeWarning() {
+  openModal(`<h2>Storico non disponibile</h2>
+    <p class="small">iOS non permette all'app di aprire l'archivio con lo storico completo. Succede quasi sempre con la <b>Modalità di isolamento</b> attiva, che blocca anche l'avvio senza rete.</p>
+    <p class="small">${storeDegraded === 'tail' ? 'Intanto l\'app usa una copia ridotta (le ultime sedute di ogni esercizio): carichi e stelle restano affidabili, i grafici sono parziali.' : 'Intanto l\'app non ha lo storico: carichi proposti e stelle non tengono conto delle sedute passate.'} Le sedute che registri ora <b>non si perdono</b>: si uniscono allo storico quando l'archivio torna disponibile.</p>
+    <p class="small"><b>Per risolvere</b>, escludi l'app dalla Modalità di isolamento: Impostazioni › Privacy e sicurezza › Modalità di isolamento › Personalizza i siti web, poi disattiva Palestra 50 nell'elenco delle app. Compaiono solo le app aperte dopo l'attivazione della modalità: se non c'è, apri l'app una volta e riprova.</p>
+    <p class="small muted">Non esportare un backup in questa condizione: sarebbe incompleto.</p>
+    <button class="btn" id="stOk" style="margin-top:10px">Ho capito</button>`);
+  $('#stOk').onclick = () => closeModal();
+}
 function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
   navigator.serviceWorker.register('sw.js').then(reg => {
@@ -12265,6 +12317,9 @@ function registerServiceWorker() {
       if (!S.disclaimerOk) { disclaimer(); return; }
       // (7S 4) prima apertura dopo un aggiornamento: il pop-up, poi il resto
       showUpdatedPopup(() => {
+        // (9.22) archivio dello storico non disponibile
+        if (storeDegraded && !sessionStorage.getItem('p50store')) { try { sessionStorage.setItem('p50store', '1'); } catch (e) {} storeWarning(); return; }
+        if (S.storeMerged && S.storeMerged.ts > Date.now() - 864e5 && !S.storeMerged.seen) { S.storeMerged.seen = true; save(); showToast(`<div>Storico di nuovo completo: unite ${S.storeMerged.n} registrazioni fatte mentre l'archivio non era disponibile.</div>`, 6000); }
         // (8) la domenica, alla prima apertura: riepilogo della settimana
         if (maybeWeekSummary()) return;
         if (maybeSundayRecap()) return;
