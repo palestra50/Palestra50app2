@@ -213,6 +213,16 @@ Da *Oggi* (sotto il calendario), dalla pagina *Progressi* e dal riquadro *Il per
 
 Nel riepilogo di fine seduta, *Ho ancora tempo: aggiungi esercizi*. Si dichiara quanto tempo resta (5, 10 o 15 minuti) e l'app propone quattro esercizi sui **gruppi più indietro** rispetto al volume previsto per la settimana, con le serie che stanno davvero in quei minuti (tempo di preparazione compreso). Toccandone uno si torna nella seduta, che riprende da quell'esercizio e si chiude normalmente.
 
+### Superserie: muscoli, passaggio e recupero dopo il giro (9.23)
+
+Verifica dei tempi fra gli esercizi delle superserie su 65 coppie diverse (palestra, casa, viaggio; 35-50 minuti; settimane 12-60 sul backup del 22/11).
+
+- **Stesso muscolo in coppia**: le superserie del programma (`ssSlot`) accoppiavano senza controllo; in viaggio usciva «Curl con band + Hammer curl con band» (flessori del gomito in entrambi). Zhang et al. 2025 (Sports Med, doi 10.1007/s40279-025-02176-8, letto il testo su PMC12011898): con esercizi biomeccanicamente simili il volume cala (SMD −1,08) e le superserie di quel tipo vanno evitate salvo cercare il cedimento; quelle agonista-antagonista fanno più ripetizioni (SMD 0,68). Ora `sameMuscle` (muscoli principali raggruppati per funzione, `SS_MUSCLE`) impedisce la coppia nelle superserie del programma, in quelle automatiche e dopo un cambio esercizio; nello slot del secondo esercizio si sceglie prima un esercizio compatibile. Curl + push-down resta (antagonisti).
+- **Passaggio**: 20 s di regola; 30 s in palestra quando i due esercizi sono su postazioni fisse diverse (macchine, cavi, rack, bilanciere olimpico, lat machine, sbarra, muro…) — `ssTransfer`. Zhang 2025 descrive il passaggio solo come «little or no rest (e.g., traveling between exercises)»: i valori sono una **regola operativa dell'app**. Vale in seduta, nel riquadro della superserie e nella stima della durata.
+- **Recupero dopo il giro**: prima contava solo la riserva (RIR) del secondo esercizio; ora conta la serie più dura dei due, così una serie al limite del primo aggiunge i 30 s del recupero adattivo.
+- **Invariato**: il recupero pieno dopo il giro (il più lungo dei due esercizi). Per ogni muscolo l'intervallo effettivo fra due serie è 113-210 s, in linea con i circa 2 minuti fra i giri degli studi inclusi da Zhang 2025; le superserie danno anche più fatica percepita (SMD 0,77), quindi accorciare non è prudente.
+- Prova: `tests/t923a.mjs` (3056 coppie, nessuna sullo stesso muscolo; passaggi 20/30 s; recupero dopo il giro; sedute entro il tempo scelto).
+
 ### Modalità di isolamento di iOS: storico senza perdite (9.22)
 
 - **Il problema (30/11)**: con la Modalità di isolamento (Lockdown Mode) attiva e senza rete l'app non si avviava. Fonti aperte il 30/11/2026:

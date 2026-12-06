@@ -2907,6 +2907,12 @@ function buildStrength(meta, budget) {
     // finite (Forza C a casa e in viaggio: «Alzate laterali con band» in due
     // superserie). Ora si prova con gli altri esercizi dello stesso schema,
     // poi lo slot resta vuoto (il tempo va ai supplementari e al resto)
+    // (9.23) secondo esercizio di una superserie del programma: mai sullo
+    // stesso muscolo del primo, se lo slot offre un'alternativa
+    if (slot.ss) {
+      const mate = main.find(m => m.ssSlot === slot.ss);
+      if (mate) { const ok = pool.filter(e => !sameMuscle(e, exById(mate.exId))); if (ok.some(e => !used.has(e.id))) pool = ok; }
+    }
     let ex = pickFrom(pool, rot, used, true);
     if (!ex) {
       const d1 = metaDate(meta);
@@ -3300,7 +3306,7 @@ function rawSeconds(items) {
     // (8) superserie: il recupero è uno solo per giro, il secondo esercizio
     // paga solo il passaggio di pochi secondi
     const mate = it.ss ? items.find(x => x !== it && x.ss === it.ss) : null;
-    if (mate && it.ssRole === 'B') { sec += it.sets * workSecOf(it) + it.sets * SS_TRANSFER + 20; return; }
+    if (mate && it.ssRole === 'B') { sec += it.sets * workSecOf(it) + it.sets * ssTransfer(mate, it) + 20; return; }
     if (mate && it.ssRole === 'A') {
       const rounds = Math.max(it.sets, mate.sets);
       sec += it.sets * workSecOf(it) + Math.max(0, rounds - 1) * Math.max(it.rest, mate.rest) + change; return;
@@ -3310,6 +3316,53 @@ function rawSeconds(items) {
   return sec;
 }
 const SS_TRANSFER = 20;          // secondi per passare da un esercizio all'altro della superserie
+/* (9.23) Muscolo principale per funzione: «Bicipite brachiale», «Brachiale» e
+   «Brachioradiale» flettono tutti il gomito. Due esercizi con un muscolo
+   principale in comune non vanno in superserie: Zhang et al. 2025 (Sports
+   Med, meta-analisi) trovano con le superserie sullo stesso muscolo meno
+   volume (SMD −1,08) e indicano di evitarle; quelle agonista-antagonista lo
+   mantengono. Prima il controllo valeva solo per le superserie automatiche
+   e sul gruppo generico («Braccia»): in viaggio passavano curl e hammer curl
+   con band in coppia. */
+const SS_MUSCLE = [
+  [/^(bicipit|brachiale|brachioradiale|flessori del gomito)/, 'flessGomito'], [/^tricipit|^anconeo/, 'estGomito'],
+  [/^(gran pettorale|petto)/, 'petto'], [/^gran dorsale/, 'dorsale'],
+  [/^deltoide anteriore e laterale/, ['deltAnt', 'deltLat']], [/^deltoidi$/, ['deltAnt', 'deltLat']],
+  [/^deltoide anteriore/, 'deltAnt'], [/^deltoide laterale/, 'deltLat'], [/^deltoide posteriore/, 'deltPost'],
+  [/^(quadricipit|vasto)/, 'quad'], [/^femorali/, 'femorali'], [/^(glutei|grande gluteo)/, 'glutei'], [/^(medio|piccolo) gluteo/, 'medioGluteo'],
+  [/^adduttori/, 'adduttori'], [/^(gastrocnemio|soleo|polpacci)/, 'polpacci'], [/^(erettori|quadrato dei lombi)/, 'lombari'],
+  [/^(retto dell'addome|obliqui|trasverso|core)/, 'core'], [/^(trapezio medio|trapezio inferiore|romboidi)/, 'scapole'], [/^trapezio superiore/, 'trapSup'],
+  [/^(cuffia|sovraspinato)/, 'cuffia'], [/^estensori dell'avambraccio/, 'estPolso'], [/^(flessori dell'avambraccio|presa|tenuta)/, 'presa'], [/^flessori dell'anca/, 'flessAnca']
+];
+function ssMuscleKeys(ex) {
+  const out = new Set();
+  ((ex && ex.primary) || []).forEach(m => {
+    const t = String(m).toLowerCase().trim();
+    const hit = SS_MUSCLE.find(([re]) => re.test(t));
+    if (!hit) { out.add(t); return; }
+    [].concat(hit[1]).forEach(k => out.add(k));
+  });
+  return out;
+}
+function sameMuscle(a, b) {
+  const ka = ssMuscleKeys(a), kb = ssMuscleKeys(b);
+  for (const k of ka) if (kb.has(k)) return true;
+  return false;
+}
+/* (9.23) Passaggio fra i due esercizi: 20 s di regola; 30 s in palestra
+   quando si cambia postazione fissa (macchina, cavi, rack, sbarra, panca
+   lombare, muro) e c'è da regolare sedile, perno o carico. Zhang et al. 2025
+   descrivono il passaggio come «little or no rest (e.g., traveling between
+   exercises)»: il valore preciso è una regola operativa dell'app. */
+const FIXED_STATION = /macchina|cav[io]|pulley|rack|lat machine|lat pulldown|smith|panca lombare|panca per iperestensioni|rowing|abductor|muro|sbarra|parallele|^bilanciere$/i;   // il bilanciere EZ si porta con sé
+function ssTransfer(a, b) {
+  const ea = exById(a && a.exId), eb = exById(b && b.exId);
+  if (!ea || !eb) return SS_TRANSFER;
+  if (!(ea.setup || []).includes('gym') || !(eb.setup || []).includes('gym')) return SS_TRANSFER;
+  const st = e => (e.equipment || []).filter(q => FIXED_STATION.test(q)).join('|');
+  const sa = st(ea), sb = st(eb);
+  return (sa || sb) && sa !== sb ? 30 : SS_TRANSFER;
+}
 
 /* ---------------------------------------------------------------------------
    SUPERSERIE FRA GRUPPI DIVERSI (dalla 8)
@@ -3332,6 +3385,7 @@ function pairSupersets(items) {
   const score = (a, b) => {
     const fa = famOf(a), fb = famOf(b);
     if (grpOf(a) && grpOf(a) === grpOf(b)) return -1;            // stesso gruppo: mai
+    if (sameMuscle(exById(a.exId), exById(b.exId))) return -1;  // (9.23) stesso muscolo: mai
     if (fa === fb && fa !== 'other') return -1;
     if ((fa === 'push' && fb === 'pull') || (fa === 'pull' && fb === 'push')) return 3;
     if ((fa === 'legs') !== (fb === 'legs')) return 2;
@@ -3366,6 +3420,7 @@ function presetSupersets(list) {
   Object.keys(by).forEach(k => {
     const g = by[k];
     if (g.length !== 2 || g.some(it => (exById(it.exId) || {}).load === 'time')) return;
+    if (sameMuscle(exById(g[0].exId), exById(g[1].exId))) return;   // (9.23) serie normali
     g[0].ss = 'p' + k; g[0].ssRole = 'A'; g[1].ss = 'p' + k; g[1].ssRole = 'B';
   });
 }
@@ -3403,7 +3458,7 @@ function finalizeSupersets(items, opt) {
   const ids = [...new Set(items.filter(it => it.ss).map(it => it.ss))];
   ids.forEach(id => {
     const g = items.filter(it => it.ss === id);
-    if (g.length !== 2) { g.forEach(it => { delete it.ss; delete it.ssRole; }); return; }
+    if (g.length !== 2 || sameMuscle(exById(g[0].exId), exById(g[1].exId))) { g.forEach(it => { delete it.ss; delete it.ssRole; }); return; }   // (9.23)
     const a = g.find(it => it.ssRole === 'A') || g[0], b = g.find(it => it !== a);
     a.ssRole = 'A'; b.ssRole = 'B';
     if (noMove) return;
@@ -8097,7 +8152,7 @@ function renderHomeLunch() {
       ? `<span class="small sugline">Proposto <b>${esc(String(sg.value).replace('.', ','))} kg</b> · ultima ${esc(lastSetsText(sg.last))}${esc(lastGoalNote(sg, it))}</span>` : '';
     const why = loadWhy(ex, it, sg);
     const whyTxt = why ? `<span class="small loadwhy">${why.kind === 'power' ? '⚡ ' : '↕ '}${esc(why.short.charAt(0).toUpperCase() + why.short.slice(1))}</span>` : '';
-    const ssHead = it.ss && it.ssRole === 'A' ? `<li class="sshead"><b>Superserie ${it.ssN || ''}</b> · alterna i due esercizi qui sotto: una serie del primo, 20 s per spostarti, una serie del secondo, poi il recupero. Ripeti per tutte le serie.</li>` : '';
+    const ssHead = it.ss && it.ssRole === 'A' ? `<li class="sshead"><b>Superserie ${it.ssN || ''}</b> · alterna i due esercizi qui sotto: una serie del primo, ${ssTransfer(it, s.items.find(x => x !== it && x.ss === it.ss))} s per spostarti, una serie del secondo, poi il recupero. Ripeti per tutte le serie.</li>` : '';
     return ssHead + `<li data-plan="${i}" class="${it.block === 'pullup' ? 'pullrow' : ''}${it.ss ? ' ssrow' : ''}"><div class="fig">${figureFor(ex, 1, { ground: false })}</div>
       <div class="nm"><b>${esc(ex.name)}</b>${sgTxt}${whyTxt}<span class="small muted">${esc(ex.group)}${it.note ? ' · ' + esc(it.note) : ''}</span></div>
       <div class="dose">${doseText(it)}</div><div class="chev">›</div></li>`;
@@ -8476,7 +8531,7 @@ function renderSessionCore() {
     const nA = exById(A.exId).name, nB = exById(B.exId).name;
     const rounds = Math.max(A.sets, B.sets), rest = Math.max(A.rest, B.rest);
     return `<div class="ssbox"><b>Superserie ${it.ssN || ''}</b> · ${it.ssRole === 'A' ? '1°' : '2°'} esercizio di 2
-      <ol class="small"><li>una serie di <b>${esc(nA)}</b>;</li><li>${SS_TRANSFER} secondi per spostarti;</li>
+      <ol class="small"><li>una serie di <b>${esc(nA)}</b>;</li><li>${ssTransfer(A, B)} secondi per spostarti;</li>
       <li>una serie di <b>${esc(nB)}</b>;</li><li>recupero di ${rest} secondi, poi di nuovo il primo.</li></ol>
       <span class="small muted">${rounds} giri. Il timer ti porta da solo da un esercizio all'altro: tu chiudi la serie con il pulsante in basso.</span></div>`;
   })() : '';
@@ -8701,9 +8756,16 @@ function renderSessionCore() {
     const mi = ssMateIdx(c, c.pos);
     if (mi >= 0 && c.setsDone[mi] < s.items[mi].sets) {
       const mate = s.items[mi], mex = exById(mate.exId);
-      const sec = it.ssRole === 'A' ? SS_TRANSFER : adaptiveRest(Math.max(it.rest, mate.rest), rirNow).sec;
+      // (9.23) dopo il giro il recupero tiene conto della serie più dura dei
+      // due (prima contava solo la riserva del secondo esercizio: una serie
+      // al limite del primo perdeva i 30 s in più)
+      const mRow = (c.setLog[mi] || [])[Math.max(0, c.setsDone[mi] - 1)] || {};
+      const rirs = [rirNow, mRow.rir].filter(v => v !== null && v !== undefined && v !== '' && isFinite(v)).map(Number);
+      const rirRound = rirs.length ? Math.min(...rirs) : rirNow;
+      const adR = adaptiveRest(Math.max(it.rest, mate.rest), rirRound);
+      const sec = it.ssRole === 'A' ? ssTransfer(it, mate) : adR.sec;
       c.pos = mi; saveResume(); renderSession();
-      startTimer(sec, `Superserie · ${mex.name} · serie ${c.setsDone[mi] + 1} di ${mate.sets}${it.ssRole === 'A' ? '' : ad.why}`, null, 'rest');
+      startTimer(sec, `Superserie · ${mex.name} · serie ${c.setsDone[mi] + 1} di ${mate.sets}${it.ssRole === 'A' ? '' : adR.why}`, null, 'rest');
       return;
     }
     renderSession();
@@ -9037,7 +9099,7 @@ function openDayPlan() {
     if (!ex) return '';
     const doneN = c.setsDone[i] || 0, logged = c.logRef[i] !== null && c.logRef[i] !== undefined;
     const state = i === c.pos ? 'in corso' : (c.logRef[i] === -1 && !doneN ? 'chiuso senza serie' : !isOpenItem(c, i) ? 'fatto' : doneN ? `${doneN} di ${it.sets} serie` : 'da fare');
-    const ssHead = it.ss && it.ssRole === 'A' ? `<li class="sshead"><b>Superserie ${it.ssN || ''}</b> · una serie del primo, 20 s per spostarti, una serie del secondo, poi il recupero.</li>` : '';
+    const ssHead = it.ss && it.ssRole === 'A' ? `<li class="sshead"><b>Superserie ${it.ssN || ''}</b> · una serie del primo, ${ssTransfer(it, c.sess.items.find(x => x !== it && x.ss === it.ss))} s per spostarti, una serie del secondo, poi il recupero.</li>` : '';
     return ssHead + `<li data-dp="${i}" class="${it.ss ? 'ssrow' : ''}${i === c.pos ? ' now' : ''}${!isOpenItem(c, i) || logged ? ' isdone' : ''}">
       <div class="fig">${figureFor(ex, 1, { ground: false })}</div>
       <div class="nm"><b>${esc(ex.name)}</b><span class="small muted">${esc(state)} · ${doseText(it)}${it.note ? ' · ' + esc(it.note) : ''}</span></div>
@@ -9331,7 +9393,7 @@ function concludeExercise(inChain) {
   if (!inChain) {
     const nxIt = s.items[c.pos], nx = exById(nxIt.exId);
     // (8) dentro la superserie il passaggio è breve
-    const rest = (it.ss && nxIt.ss === it.ss) ? SS_TRANSFER : finalRestOf(it, ex);
+    const rest = (it.ss && nxIt.ss === it.ss) ? ssTransfer(it, nxIt) : finalRestOf(it, ex);
     startTimer(rest, `${it.ss && nxIt.ss === it.ss ? 'Superserie' : 'Recupero'} · poi ${nx.name}`, null, 'rest', 0, { mini: true });
     renderSession();                             // il pulsante resta in attesa del recupero
   }
