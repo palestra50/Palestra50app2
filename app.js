@@ -430,6 +430,16 @@ const REQUIRED_FIELDS = ['id', 'name', 'setup', 'type', 'group', 'pattern', 'loa
                          'primary', 'equipment', 'art', 'steps', 'errors', 'safety', 'source'];
 let dataIssues = [];
 
+/* (9.24) Accessori dei cavi presenti in sala (foto dell'utente, 15/12/2026):
+   corda per tricipiti, barra dritta corta, barra corta a V con fermi, barra
+   corta piegata con impugnature in gommapiuma, barra lunga per lat machine
+   con estremità piegate, due barre lunghe con maniglie parallele (dritta e
+   curva), triangolo a presa neutra stretta, due maniglie singole a staffa;
+   (9.25) anche le cavigliere (conferma dell'utente): adduzione e abduzione
+   al cavo basso, ritirate nella 9.24, tornano disponibili.
+   Ogni esercizio ai cavi deve nominare un accessorio di questo elenco. */
+const CABLE_GEAR = /corda|barra (dritta corta|corta a v|corta piegata|lunga)|triangolo|maniglie? singol|cavigliera/i;
+const CABLE_EX = e => /\bcav[io]\b|cavo alto|pulley|lat machine/i.test((e.equipment || []).join(' ')) && !/convergente/i.test((e.equipment || []).join(' '));
 function validateData() {
   dataIssues = [];
   const seen = new Set();
@@ -462,6 +472,9 @@ function validateData() {
       dataIssues.push(`${who}: attrezzo "${art.implement}" non riconosciuto dal disegnatore`);
     }
     if (e.rack && !RACKS[e.rack]) dataIssues.push(`${who}: scala dei carichi "${e.rack}" sconosciuta`);
+    // (9.24) attrezzi coerenti con la scala dei carichi e con gli accessori della sala
+    if (e.setup.includes('gym') && e.load === 'weight' && /^manubri$/i.test((e.equipment || [])[0] || '') && e.rack !== 'dumbbell') dataIssues.push(`${who}: esercizio con i manubri ma scala dei carichi "${e.rack}"`);
+    if (e.setup.includes('gym') && CABLE_EX(e) && !CABLE_GEAR.test((e.equipment || []).join(' '))) dataIssues.push(`${who}: esercizio ai cavi senza un accessorio disponibile`);
     if (e.levels && (!Array.isArray(e.levels) || e.levels.length < 2)) {
       dataIssues.push(`${who}: la progressione deve avere almeno due gradini`);
     }
@@ -11017,13 +11030,13 @@ let catEquip = 'tutti', catPlace = 'qui', catKnee = false;   // (8) filtri per a
 const EQUIP_FAMILIES = [
   ['Manubri', e => e.rack === 'dumbbell' || /manubri/i.test((e.equipment || []).join(' '))],
   ['Bilanciere', e => e.rack === 'barbell' || /bilanciere|smith/i.test((e.equipment || []).join(' '))],
-  ['Macchine e cavi', e => e.rack === 'machine' || /macchina|lat machine|pulley|cavi|smith/i.test((e.equipment || []).join(' '))],
+  ['Macchine e cavi', e => e.rack === 'machine' || /macchina|lat machine|pulley|cav[io]|smith/i.test((e.equipment || []).join(' '))],
   ['Kettlebell', e => e.rack === 'kettlebell' || /kettlebell/i.test((e.equipment || []).join(' '))],
   ['Elastici', e => e.load === 'band' || /band|elastico/i.test((e.equipment || []).join(' '))],
   ['Sbarra e parallele', e => /sbarra|parallele/i.test((e.equipment || []).join(' '))],
   ['Attrezzi aerobici', e => e.pattern === 'cardio' || e.pattern === 'finisher'],
   ['Corpo libero', e => !e.rack && e.load !== 'band' && e.pattern !== 'cardio' && e.pattern !== 'finisher' &&
-    !/manubri|bilanciere|macchina|pulley|cavi|kettlebell|band|elastico|sbarra|parallele|smith/i.test((e.equipment || []).join(' '))]
+    !/manubri|bilanciere|macchina|pulley|cav[io]|kettlebell|band|elastico|sbarra|parallele|smith/i.test((e.equipment || []).join(' '))]
 ];
 
 function catalogGroups() {

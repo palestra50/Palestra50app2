@@ -1,6 +1,6 @@
 {
  "version": 1,
- "updated": "2026-11-17",
+ "updated": "2026-12-15",
  "exercises": [
   {
    "id": "g_legpress",
@@ -609,7 +609,8 @@
     "Deltoide anteriore"
    ],
    "equipment": [
-    "Cavi"
+    "Cavi",
+    "Due maniglie singole a staffa"
    ],
    "art": {
     "frames": [
@@ -619,7 +620,7 @@
     "implement": "cable"
    },
    "steps": [
-    "Cavi all'altezza delle spalle, un piede avanti per stabilità.",
+    "Una maniglia singola a staffa per cavo, cavi all'altezza delle spalle, un piede avanti per stabilità.",
     "Braccia leggermente flesse e fisse: chiudi descrivendo un arco davanti al petto.",
     "Apri lentamente fino a sentire l'allungamento, senza forzare la spalla."
    ],
@@ -708,7 +709,8 @@
     "Romboidi"
    ],
    "equipment": [
-    "Lat machine"
+    "Lat machine",
+    "Barra lunga con estremità piegate"
    ],
    "art": {
     "frames": [
@@ -844,7 +846,8 @@
    ],
    "equipment": [
     "Cavi",
-    "Pulley"
+    "Pulley",
+    "Triangolo"
    ],
    "art": {
     "frames": [
@@ -854,7 +857,7 @@
     "implement": "cable"
    },
    "steps": [
-    "Seduto con ginocchia morbide, busto eretto, presa neutra.",
+    "Triangolo agganciato al cavo basso; seduto con ginocchia morbide, busto eretto, presa neutra.",
     "Tira verso l'addome portando i gomiti vicino ai fianchi.",
     "Allunga in avanti senza arrotondare la schiena."
    ],
@@ -1345,8 +1348,8 @@
     "Soleo"
    ],
    "equipment": [
-    "Macchina calf",
-    "Manubri"
+    "Manubri",
+    "Rialzo (gradino o pedana)"
    ],
    "art": {
     "frames": [
@@ -1356,7 +1359,7 @@
     "implement": "dumbbells"
    },
    "steps": [
-    "Avampiedi su un rialzo, talloni liberi di scendere.",
+    "Avampiedi su un rialzo, talloni liberi di scendere, un manubrio per mano (il carico indicato è quello di un manubrio).",
     "Sali sulle punte il più in alto possibile, pausa di un secondo.",
     "Scendi lentamente fino a sentire l'allungamento."
    ],
@@ -1368,7 +1371,7 @@
     "Polpacci forti migliorano la stabilità di caviglia e ginocchio."
    ],
    "source": "ACSM 2026 (Currier et al., MSSE 58(4):851-872): almeno 2 sedute e almeno 10 serie a settimana per gruppo muscolare per l'ipertrofia; il cedimento non è necessario. Scelta dell'esercizio: regola operativa dell'app",
-   "rack": "machine"
+   "rack": "dumbbell"
   },
   {
    "id": "g_calfseated",
@@ -8254,7 +8257,8 @@
     "Core"
    ],
    "equipment": [
-    "Cavo alto (cable crossover o high-low pulley)"
+    "Cavo alto (cable crossover o high-low pulley)",
+    "Barra dritta corta o corda"
    ],
    "art": {
     "frames": [

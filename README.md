@@ -213,6 +213,20 @@ Da *Oggi* (sotto il calendario), dalla pagina *Progressi* e dal riquadro *Il per
 
 Nel riepilogo di fine seduta, *Ho ancora tempo: aggiungi esercizi*. Si dichiara quanto tempo resta (5, 10 o 15 minuti) e l'app propone quattro esercizi sui **gruppi più indietro** rispetto al volume previsto per la settimana, con le serie che stanno davvero in quei minuti (tempo di preparazione compreso). Toccandone uno si torna nella seduta, che riprende da quell'esercizio e si chiude normalmente.
 
+### Cavigliere disponibili (9.25)
+
+- L'utente conferma che in sala ci sono anche le cavigliere: «Adduzione dell'anca al cavo basso» e «Abduzione dell'anca al cavo basso», ritirate nella 9.24, tornano attive (tolto `retired`). La cavigliera entra in `CABLE_GEAR` e `validateData` non la segnala più.
+- Nel programma adduttori e abduttori compaiono soprattutto come supplementari e come alternative al cambio esercizio: i due esercizi al cavo tornano fra le alternative proposte (verificato con le sedute simulate).
+- Prova: `tests/t924a.mjs` aggiornata.
+
+### Calf raise con manubri e accessori dei cavi (9.24)
+
+- **Calf raise in piedi con manubri** (`g_calfstanding`): aveva la scala dei carichi delle macchine (10-120 a passi di 2,5) e fra gli attrezzi una «Macchina calf». Ora usa la scala dei manubri (passi di 2 kg, peso del singolo manubrio) e gli attrezzi giusti (manubri, rialzo). Le registrazioni fatte con i vecchi valori (per esempio 12,5 kg) restano nello storico; il suggerimento si porta al manubrio esistente più vicino verso il basso.
+- **Accessori dei cavi** presenti in sala (foto del 15/12/2026, `CABLE_GEAR`): corda per tricipiti, barra dritta corta, barra corta a V con fermi, barra corta piegata con impugnature in gommapiuma, barra lunga per lat machine con estremità piegate, due barre lunghe con maniglie parallele (dritta e curva), triangolo a presa neutra stretta, due maniglie singole a staffa. Ogni esercizio ai cavi ora nomina il suo accessorio (croci: maniglie singole; lat machine: barra lunga; pulley basso: triangolo; pulldown a braccia tese: barra dritta corta o corda).
+- **Cavigliera assente** (superato dalla 9.25: le cavigliere ci sono): «Adduzione dell'anca al cavo basso» e «Abduzione dell'anca al cavo basso» sono ritirate (`retired`, restano in `DB.all` per lo storico); adduttori e abduttori in palestra passano da adductor e abductor machine, Copenhagen plank, passi laterali con mini band e abduzione da sdraiato.
+- `validateData` segnala d'ora in poi un esercizio con i manubri senza la scala dei manubri, un esercizio ai cavi senza un accessorio dell'elenco e qualunque richiesta di cavigliera. Il filtro «Macchine e cavi» del catalogo riconosce anche «Cavo» al singolare.
+- Prova: `tests/t924a.mjs`.
+
 ### Superserie: muscoli, passaggio e recupero dopo il giro (9.23)
 
 Verifica dei tempi fra gli esercizi delle superserie su 65 coppie diverse (palestra, casa, viaggio; 35-50 minuti; settimane 12-60 sul backup del 22/11).
