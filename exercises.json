@@ -1,6 +1,6 @@
 {
  "version": 1,
- "updated": "2026-12-15",
+ "updated": "2026-12-16",
  "exercises": [
   {
    "id": "g_legpress",
@@ -6053,10 +6053,10 @@
     "run"
    ],
    "steps": [
-    "All'aperto, all'inizio su terreno piano e morbido (sterrato battuto, parco): niente discese lunghe né scale.",
+    "All'aperto e solo in piano, su terreno morbido e regolare (sterrato battuto, parco, pista): niente salite, discese né scale.",
     "Corsa: lenta, passi corti e frequenti, piede che appoggia sotto il corpo; devi riuscire a parlare.",
     "Camminata: passo svelto, respiro che si calma; il timer suona al cambio.",
-    "Dagli ultimi livelli, se il ginocchio resta tranquillo, alcuni tratti su sterrato o leggeri saliscendi: in discesa passi ancora più corti."
+    "Dagli ultimi livelli, se il ginocchio resta tranquillo, tratti su sterrato o sabbia battuta, sempre in piano: la gara di Misano è piana."
    ],
    "errors": [
     "Andare troppo forte: in gara il tempo non conta, conta arrivare bene.",
@@ -6065,9 +6065,125 @@
    ],
    "safety": [
     "Ginocchio (Esculier et al. 2018): durante la corsa il dolore resta al massimo 2 su 10, torna come prima entro un'ora e la mattina dopo non è aumentato. Se non è così il livello resta fermo o torna indietro, e la volta dopo puoi scegliere la bici.",
-    "Il giorno dopo l'app ti chiede come sta il ginocchio: da quella risposta dipende il livello successivo."
+    "Il giorno dopo l'app ti chiede come sta il ginocchio: da quella risposta dipende il livello successivo.",
+    "Niente corsa sul tapis roulant: un tuo ortopedico te l'ha sconsigliata e gli studi sul confronto con la corsa all'aperto riguardano persone senza dolore al ginocchio. Si cambia solo con il suo via libera."
    ],
    "source": "Esculier et al. 2018, Br J Sports Med 52(10):659-666; Willy et al. 2019, JOSPT 49(9): aumento graduale. Livelli corsa-camminata: regola operativa dell'app"
+  },
+  {
+   "id": "a_treadmill",
+   "name": "Tapis roulant in salita (camminata)",
+   "setup": [
+    "gym"
+   ],
+   "type": "strength",
+   "group": "Condizionamento",
+   "pattern": "cardio",
+   "load": "time",
+   "kneeFriendly": true,
+   "manualOnly": true,
+   "primary": [
+    "Cardio"
+   ],
+   "secondary": [
+    "Glutei",
+    "Polpacci",
+    "Femorali",
+    "Quadricipiti"
+   ],
+   "equipment": [
+    "Tapis roulant con pendenza regolabile"
+   ],
+   "art": {
+    "frames": [
+     "walkA",
+     "walkB"
+    ],
+    "implement": null
+   },
+   "interval": {
+    "sets": 1,
+    "work": 1800,
+    "rest": 0
+   },
+   "cardioModes": [
+    "steady",
+    "walk"
+   ],
+   "steps": [
+    "Parti in piano a passo tranquillo, poi alza la pendenza a piccoli passi: mai oltre il 12%.",
+    "Velocità da camminata sostenuta (circa 4,5-6 km/h): respiro accelerato ma riesci a parlare a frasi brevi. In salita regola lo sforzo con la pendenza o abbassando la velocità.",
+    "Passi corti e frequenti, busto appena inclinato in avanti, braccia che accompagnano: non aggrapparti ai corrimano.",
+    "Alla fine riporta la pendenza a zero e cammina piano: sul tapis roulant non c'è la discesa."
+   ],
+   "errors": [
+    "Aggrapparsi ai corrimano: toglie lavoro alle gambe e rende meno.",
+    "Pendenza al massimo fin dall'inizio.",
+    "Correre sul tapis roulant: non è previsto."
+   ],
+   "safety": [
+    "Ginocchio: sul tapis roulant non c'è discesa, il tratto che carica di più la rotula. Anche la salita però non è gratis: più è ripida, più lavora il quadricipite e più si piega il ginocchio. Per questo la pendenza resta entro il 12% (regola operativa dell'app).",
+    "Se il ginocchio supera 2 su 10 durante la camminata, o la mattina dopo va peggio, la volta dopo pendenza più bassa e niente zaino.",
+    "Sul tapis roulant si cammina e basta: la corsa resta all'aperto e in piano, anche per l'indicazione del tuo ortopedico."
+   ],
+   "source": "Lange et al. 1996, J Orthop Sports Phys Ther 23(5):294-301 (6 adulti sani: con la pendenza aumentano attività del quadricipite e flessione del ginocchio all'appoggio; gli autori indicano circa il 12% per la riabilitazione); Haggerty et al. 2014, Gait Posture 39(4):1017-1021 e Higgins et al. 2025, Sports Med Health Sci 7(1):56-60 (dal 10% in su cala il momento frontale del ginocchio, giovani e 69enni sani); Alexander e Schwameder, atti ISBS (a ±18° la compressione femoro-rotulea sale sia in salita sia in discesa rispetto al piano). Tetto del 12% e tappe: regola operativa dell'app",
+   "finisherInterval": {
+    "sets": 1,
+    "work": 720,
+    "rest": 0
+   }
+  },
+  {
+   "id": "o_flatwalk",
+   "name": "Camminata veloce in piano all'aperto",
+   "setup": [
+    "gym",
+    "home"
+   ],
+   "type": "strength",
+   "group": "Condizionamento",
+   "pattern": "cardio",
+   "load": "time",
+   "kneeFriendly": true,
+   "spartan": true,
+   "primary": [
+    "Cardio"
+   ],
+   "secondary": [
+    "Glutei",
+    "Polpacci"
+   ],
+   "equipment": [
+    "Scarpe da corsa o da camminata"
+   ],
+   "art": {
+    "frames": [
+     "walkA",
+     "walkB"
+    ],
+    "implement": null
+   },
+   "interval": {
+    "sets": 1,
+    "work": 1800,
+    "rest": 0
+   },
+   "cardioModes": [
+    "walk"
+   ],
+   "steps": [
+    "All'aperto su un percorso piano (lungomare, ciclabile, parco, sterrato battuto): niente discese.",
+    "Passo svelto: respiro accelerato ma riesci a parlare a frasi brevi.",
+    "Passi corti e frequenti, braccia che accompagnano il passo, busto dritto."
+   ],
+   "errors": [
+    "Passo da passeggiata: deve farti respirare più in fretta.",
+    "Percorsi con saliscendi: per la salita c'è il tapis roulant."
+   ],
+   "safety": [
+    "Ginocchio: in piano il carico sulla rotula è il più basso fra le camminate; se supera 2 su 10, rallenta e accorcia."
+   ],
+   "source": "WHO 2020 (Bull et al., Br J Sports Med 54(24):1451-1462): 150-300 min/settimana di attività aerobica moderata. Camminata in piano all'aperto e salita solo al chiuso: scelta dell'utente per il ginocchio"
   },
   {
    "id": "o_hillwalk",
@@ -6109,19 +6225,19 @@
     "walk"
    ],
    "steps": [
-    "All'aperto, percorso con salite (colline, sterrato, parco): passo svelto, respiro accelerato ma riesci a parlare a frasi brevi.",
+    "Solo in montagna o in collina, quando scegli tu di farla: chi sale deve poi scendere, e 45 minuti di salita vogliono dire almeno 40 minuti di discesa.",
     "In salita: passi corti e frequenti, busto leggermente in avanti, braccia che spingono; il ritmo lo dà il respiro, non la velocità.",
-    "In discesa: passi corti e lenti, ginocchia morbide; se hai i bastoncini usali.",
+    "In discesa: passi corti e lenti, ginocchia morbide, bastoncini; meglio un sentiero dolce che uno ripido.",
     "Da febbraio, se il ginocchio resta tranquillo, uno zaino leggero (3-5 kg)."
    ],
    "errors": [
-    "Passo da passeggiata: deve farti respirare più in fretta.",
     "Scendere veloci le discese ripide.",
-    "Zaino pesante fin dall'inizio."
+    "Zaino pesante fin dall'inizio.",
+    "Allungare il giro senza contare la discesa."
    ],
    "safety": [
-    "Ginocchio: salita e piano sono il terreno più amico; le discese ripide e veloci caricano di più la rotula, quindi vanno fatte piano e a passi corti (regola operativa dell'app).",
-    "Se il ginocchio supera 2 su 10 durante la camminata, o la mattina dopo va peggio, la volta dopo niente zaino e meno discese; se piove o fa troppo freddo «Cambia attrezzo» riporta la bici."
+    "Ginocchio: la discesa è la parte che carica di più la rotula (Alexander e Schwameder, atti ISBS: a 18° la compressione femoro-rotulea sale in discesa rispetto al piano). Per questo l'app non la propone da sola: la salita si fa sul tapis roulant, l'aperto in piano.",
+    "Se il ginocchio supera 2 su 10 durante la discesa, o la mattina dopo va peggio, torna al tapis roulant."
    ],
    "source": "WHO 2020 (Bull et al., Br J Sports Med 54(24):1451-1462): 150-300 min/settimana di attività aerobica moderata. Scelta della camminata in salita prima della corsa, tappe mensili e zaino: regola operativa dell'app",
    "finisherInterval": {

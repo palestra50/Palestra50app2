@@ -1415,6 +1415,10 @@
    "label": "Macchina a scalini a ritmo costante"
   },
   {
+   "id": "a_treadmill",
+   "label": "Tapis roulant in salita a ritmo costante"
+  },
+  {
    "id": "none",
    "label": "Nessun finale"
   }
@@ -1557,7 +1561,10 @@
   "recoveryDays": 7,
   "runFrom": "2027-03-01",
   "walk": {
-   "exId": "o_hillwalk"
+   "exId": "a_treadmill",
+   "flat": "o_flatwalk",
+   "mountain": "o_hillwalk",
+   "note": "(9.26) salita solo sul tapis roulant (o in montagna, a scelta, con la discesa che ne segue); all'aperto solo in piano"
   },
   "aim": "Preparazione ancorata ad aprile: entro il 24-25 aprile 2027 raggiungere i traguardi dei check (trazioni, sospensione, burpees, corsa-camminata), come se la gara fosse allora. Da aprile alla gara di settembre il piano continua con gli stessi contenuti e i check chiedono di superare il proprio massimo: migliorare le prestazioni. Divertirti e superare gli ostacoli in sicurezza, con forma corretta. Il lancio del giavellotto non lo fai: al suo posto i 30 burpees.",
   "targets": {

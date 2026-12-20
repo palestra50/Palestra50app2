@@ -2722,14 +2722,15 @@ function slotPoolFor(slot) {
    (9.6) il vogatore non è più un finale, il sacco d'aria lo è solo a casa */
 const FINISHER_MAP = { f_bikehiit: 'a_spinning', f_armergo: 'a_recumbent', f_inclinewalk: 'a_recumbent', a_rower: 'a_spinning', f_boxing: 'a_spinning' };
 // (9.6) finali possibili in palestra; (9.7) a casa colpi al sacco d'aria o
-// camminata veloce, in viaggio anche la camminata in salita. Niente corsa.
-const FINISHER_GYM = ['a_spinning', 'a_recumbent', 'a_bag', 'a_stepper'];
+// camminata veloce. Niente corsa. (9.26) In palestra anche il tapis roulant
+// in salita (12 minuti a ritmo costante); in viaggio niente più camminata in
+// salita all'aperto: dopo la salita c'è la discesa.
+const FINISHER_GYM = ['a_spinning', 'a_recumbent', 'a_bag', 'a_stepper', 'a_treadmill'];
 const FINISHER_HOME = ['f_boxing', 'h_walkbrisk'];
-const FINISHER_TRAVEL = ['f_boxing', 'h_walkbrisk', 'o_hillwalk'];
+const FINISHER_TRAVEL = ['f_boxing', 'h_walkbrisk'];
 const FINISHER_HOME_OPTIONS = [
   { id: 'f_boxing', label: 'Colpi al sacco d\'aria a intervalli' },
-  { id: 'h_walkbrisk', label: 'Camminata veloce in piano' },
-  { id: 'o_hillwalk', label: 'Camminata in salita (in viaggio)' }];
+  { id: 'h_walkbrisk', label: 'Camminata veloce in piano' }];
 function finisherChoices(setup) {
   const st = setup || S.setup;
   return (st === 'gym' ? FINISHER_GYM : st === 'travel' ? FINISHER_TRAVEL : FINISHER_HOME).map(exById)
@@ -2739,8 +2740,8 @@ function finisherExercise() {
   if (S.finisher === 'none') return null;          // «nessun finale» vale ovunque
   const ok = finisherChoices();
   let want = S.setup === 'gym' ? (FINISHER_MAP[S.finisher] || S.finisher || 'a_spinning') : (S.finisherHome || 'f_boxing');
-  // la salita è solo in viaggio: a casa diventa la camminata in piano
-  if (want === 'o_hillwalk' && !ok.some(e => e.id === want)) want = 'h_walkbrisk';
+  // (9.26) la camminata in salita all'aperto non è più un finale: diventa quella in piano
+  if (want === 'o_hillwalk') want = 'h_walkbrisk';
   return ok.find(e => e.id === want) || ok[0] || null;
 }
 function finisherItem(meta, forceId) {
@@ -3771,7 +3772,9 @@ function buildCardio(meta, budget) {
   const ttSpin = !ex && meta.tmplIdx === 0 && ttPhase(metaDate(meta)) === 'build' && (() => { const sp = exById('a_spinning'); return sp && !sp.retired && sp.setup.includes(S.setup) && (sp.cardioModes || []).includes(mode); })();
   if (ttSpin) ex = exById('a_spinning');
   if (ex) used.add(ex.id);
-  else ex = pickFrom(pool, (meta.weekAbs - 1) + meta.tmplIdx, used);
+  // (9.26) il tapis roulant si sceglie a mano (o è la camminata della
+  // preparazione): la rotazione automatica resta quella di prima
+  else { const auto = pool.filter(e => !e.manualOnly); ex = pickFrom(auto.length ? auto : pool, (meta.weekAbs - 1) + meta.tmplIdx, used); }
   const items = [];
   if (!ex) return { label: tmpl.label, type: 'cardio', items, mode };
   const deload = meta.profile.label === 'Scarico';
@@ -3904,8 +3907,9 @@ const mtbRides = () => (Array.isArray(S.mtbRides) ? S.mtbRides : []).filter(r =>
    Trail l'allenamento più specifico resta pedalare):
      · bici da spinning, poi cyclette orizzontale: stessa durata e stesso
        ritmo da conversazione; contano per la progressione delle uscite;
-     · camminata veloce o in salita all'aperto: stessa durata; conta per i
-       minuti aerobici (OMS 2020) ma non fa salire la durata delle uscite.
+     · camminata veloce all'aperto, in piano, o (9.26) camminata in salita sul
+       tapis roulant: stessa durata; contano per i minuti aerobici (OMS 2020)
+       ma non fanno salire la durata delle uscite.
    La corsa non è un'alternativa: con il dolore femoro-rotuleo l'app la usa
    solo come corsa-camminata a livelli per la Spartan Race, dal marzo 2027,
    con i criteri del giorno dopo (Esculier et al. 2018); sostituire uscite di
@@ -3922,8 +3926,12 @@ const MTB_MODES = {
     garmin: 'Attività in bici al chiuso: il GPS è spento e, senza sensore di velocità o cadenza, l\'orologio non registra né velocità né distanza (manuale Garmin). Riporta durata, FC media e FC massima. I km del display della bici non si confrontano con le uscite.' },
   recumbent: { name: 'Cyclette orizzontale', short: 'cyclette', exId: 'a_recumbent', cycling: true,
     garmin: 'Come lo spinning: attività in bici al chiuso, senza distanza. Riporta durata, FC media e FC massima.' },
-  walk: { name: 'Camminata veloce o in salita', short: 'camminata', exId: 'o_hillwalk', cycling: false, outdoor: true,
-    garmin: 'Attività di camminata all\'aperto, con il GPS. Riporta durata, distanza, FC media e FC massima.' }
+  // (9.26) all'aperto solo in piano; la salita sul tapis roulant (le camminate
+  // registrate prima restano con il loro esercizio)
+  walk: { name: 'Camminata all\'aperto', short: 'camminata', exId: 'o_flatwalk', cycling: false, outdoor: true,
+    garmin: 'Attività di camminata all\'aperto, con il GPS. Riporta durata, distanza, FC media e FC massima.' },
+  tread: { name: 'Tapis roulant in salita', short: 'tapis roulant', exId: 'a_treadmill', cycling: false,
+    garmin: 'Attività al chiuso, senza GPS. Riporta durata, FC media e FC massima.' }
 };
 const rideMode = r => (r && MTB_MODES[r.mode]) ? r.mode : 'mtb';
 const rideCycling = r => MTB_MODES[rideMode(r)].cycling;
@@ -3965,9 +3973,11 @@ const COOL_PLAN = {
   mtb: ['hipflex', 'quads', 'hams', 'glutes', 'calves', 'chest', 'neck'],
   spin: ['hipflex', 'quads', 'hams', 'glutes', 'calves', 'chest'],
   recumbent: ['hipflex', 'quads', 'hams', 'glutes', 'calves'],
-  walk: ['calves', 'hams', 'hipflex', 'quads', 'glutes']
+  walk: ['calves', 'hams', 'hipflex', 'quads', 'glutes'],
+  tread: ['calves', 'hams', 'glutes', 'hipflex', 'quads']
 };
-const COOL_WHY = { walk: { calves: 'polpacci, i più impegnati in salita', hams: 'femorali', hipflex: 'flessori dell\'anca', quads: 'quadricipiti, soprattutto in discesa', glutes: 'glutei, la spinta in salita' } };
+const COOL_WHY = { walk: { calves: 'polpacci, che danno la spinta al passo', hams: 'femorali', hipflex: 'flessori dell\'anca', quads: 'quadricipiti', glutes: 'glutei' },
+  tread: { calves: 'polpacci, i più impegnati in salita', hams: 'femorali', glutes: 'glutei, la spinta in salita', hipflex: 'flessori dell\'anca', quads: 'quadricipiti, che in salita lavorano di più' } };
 function buildCooldown(mode, minutes) {
   mode = COOL_PLAN[mode] ? mode : 'mtb';
   const budget = minutes || S.coolMin || 10;
@@ -3981,7 +3991,7 @@ function buildCooldown(mode, minutes) {
     const d = dose('stretch', meta.profile, ex);
     d.sets = ex.perSide ? 2 : 1; d.hold = 30; d.rest = 10;
     const why = (COOL_WHY[mode] || {})[k] || COOL_SLOTS[k].why;
-    items.push({ exId: ex.id, goalKey: 'stretch', note: 'Dopo ' + (mode === 'walk' ? 'la camminata' : mode === 'mtb' ? 'l\'uscita' : 'la pedalata') + ' · ' + why, slot: k,
+    items.push({ exId: ex.id, goalKey: 'stretch', note: 'Dopo ' + (mode === 'walk' || mode === 'tread' ? 'la camminata' : mode === 'mtb' ? 'l\'uscita' : 'la pedalata') + ' · ' + why, slot: k,
       alt: { patterns: [ex.pattern], types: ['stretch'], relatedTo: ex.id, setup: 'home', keepDose: true }, ...d });
   });
   // 1. una tenuta per muscolo: se non stanno tutti, restano i primi della lista
@@ -3994,7 +4004,7 @@ function buildCooldown(mode, minutes) {
   });
   // 3. tenute da 45 s se avanza tempo (30-60 s nelle persone più anziane)
   items.forEach(it => { it.hold = 45; if (estimateMinutes(items) > budget) it.hold = 30; });
-  const what = mode === 'mtb' ? 'l\'uscita in MTB' : mode === 'walk' ? 'la camminata' : mode === 'spin' ? 'lo spinning' : 'la cyclette';
+  const what = mode === 'mtb' ? 'l\'uscita in MTB' : mode === 'walk' ? 'la camminata' : mode === 'tread' ? 'la camminata sul tapis roulant' : mode === 'spin' ? 'lo spinning' : 'la cyclette';
   return Object.assign({}, meta, {
     label: 'Allungamenti dopo ' + what, type: 'stretch', kind: 'free', cool: mode, items,
     minutes: estimateMinutes(items), budget, trimmed: false
@@ -4007,7 +4017,7 @@ function coolCardHtml(mode) {
   const dn = coolDoneToday();
   const names = c.items.map(it => (exById(it.exId) || {}).name).filter(Boolean);
   return `<h3 style="font-size:16px;margin-top:14px">Al termine: allungamenti</h3>
-      <p class="small muted" style="margin:4px 0 8px">Subito dopo ${mode === 'walk' ? 'la camminata' : mode === 'mtb' ? 'l\'uscita' : 'la pedalata'}, a muscoli ancora caldi: ${esc(c.items.map(it => COOL_WHY[mode] && COOL_WHY[mode][it.slot] ? COOL_WHY[mode][it.slot].split(',')[0] : COOL_SLOTS[it.slot].why.split(',')[0]).join(', '))}. Tenute da 30-45 secondi, fino a sentire tensione, senza dolore.</p>
+      <p class="small muted" style="margin:4px 0 8px">Subito dopo ${mode === 'walk' || mode === 'tread' ? 'la camminata' : mode === 'mtb' ? 'l\'uscita' : 'la pedalata'}, a muscoli ancora caldi: ${esc(c.items.map(it => COOL_WHY[mode] && COOL_WHY[mode][it.slot] ? COOL_WHY[mode][it.slot].split(',')[0] : COOL_SLOTS[it.slot].why.split(',')[0]).join(', '))}. Tenute da 30-45 secondi, fino a sentire tensione, senza dolore.</p>
       ${dn ? `<div class="notice" style="margin-bottom:8px">Allungamenti di oggi fatti: ${fmtMin(dn.minutes || c.minutes)}.</div>` : ''}
       <div class="seg" id="coolMin">${[10, 15].map(m => `<button type="button" data-cm="${m}" aria-pressed="${(S.coolMin || 10) === m}">${m} minuti</button>`).join('')}</div>
       <p class="small muted" style="margin:6px 0 0">${esc(names.join(' · '))}</p>
@@ -4343,11 +4353,11 @@ function renderHomeMtb() {
       <p class="small muted" style="margin:6px 0 0">Saltandola, la durata della prossima uscita non cambia e domani non ti chiedo del ginocchio.</p>` : ''}
       <h3 style="font-size:16px;margin-top:14px">Se non puoi uscire in bici</h3>
       <p class="small muted" style="margin:4px 0 8px">Bici assente o guasta, maltempo, viaggio: scegli che cosa fai al posto dell'uscita. Stessa durata, ritmo da conversazione.</p>
-      <div class="seg mtbmodes" id="mtbModes">${Object.entries(MTB_MODES).map(([k, m]) => `<button type="button" data-mode="${k}" aria-pressed="${k === mtbMode}">${esc(k === 'mtb' ? 'Mountain bike' : k === 'walk' ? 'Camminata' : m.name)}</button>`).join('')}</div>
+      <div class="seg mtbmodes" id="mtbModes">${Object.entries(MTB_MODES).map(([k, m]) => `<button type="button" data-mode="${k}" aria-pressed="${k === mtbMode}">${esc(k === 'mtb' ? 'Mountain bike' : k === 'walk' ? 'Camminata in piano' : k === 'tread' ? 'Tapis roulant' : m.name)}</button>`).join('')}</div>
       <details style="margin-top:8px"><summary class="small"><b>Perché queste alternative</b></summary>
       <ul class="small" style="margin:8px 0 0 18px">
         <li><b>Bici da spinning</b> o, in alternativa, <b>cyclette orizzontale</b> in palestra: si pedala comunque, e contano per far salire la durata delle uscite.</li>
-        <li><b>Camminata veloce o in salita</b> all'aperto, se non hai una bici a disposizione: vale per i minuti aerobici, ma non fa salire la durata delle uscite.</li>
+        <li><b>Camminata veloce all'aperto, in piano</b>, o <b>camminata in salita sul tapis roulant</b> (pendenza al massimo 12%), se non hai una bici a disposizione: valgono per i minuti aerobici, ma non fanno salire la durata delle uscite. La salita all'aperto no: dopo c'è la discesa, che carica la rotula.</li>
         <li><b>La corsa non è un'alternativa</b>: con il ginocchio l'app la usa solo come corsa-camminata a livelli per la Spartan Race, da marzo, e non per sedute di una-tre ore.</li>
       </ul></details>
       ${coolCardHtml(mtbMode)}
@@ -4414,7 +4424,7 @@ function renderHomeMtb() {
       const c = buildCooldown(usedMode, S.coolMin || 10);
       if (c.items.length) setTimeout(() => {
         openModal(`<h2>Allungamenti adesso?</h2>
-          <p class="small">A muscoli ancora caldi gli allungamenti rendono di più. ${c.items.length} esercizi per ${usedMode === 'walk' ? 'la camminata' : usedMode === 'mtb' ? 'l\'uscita' : 'la pedalata'}, circa ${fmtMin(c.minutes)}. La seduta è fuori programma: la settimana non cambia.</p>
+          <p class="small">A muscoli ancora caldi gli allungamenti rendono di più. ${c.items.length} esercizi per ${usedMode === 'walk' || usedMode === 'tread' ? 'la camminata' : usedMode === 'mtb' ? 'l\'uscita' : 'la pedalata'}, circa ${fmtMin(c.minutes)}. La seduta è fuori programma: la settimana non cambia.</p>
           <p class="small muted">${esc(c.items.map(it => (exById(it.exId) || {}).name).join(' · '))}</p>
           <button class="btn" id="coolNow" style="margin-top:12px">Inizia gli allungamenti</button>
           <button class="btn ghost" id="coolLater" style="margin-top:10px">Non ora</button>
@@ -4536,8 +4546,8 @@ function spPhase(date) {
 const spLightWord = date => noonOf(date) <= isoNoon(spPrep().end) ? 'settimana del traguardo di aprile' : 'settimana della gara';
 const spPrepText = () => { const pr = spPrep(); return `${isoNoon(pr.date).getDate()}-${dateIt(isoNoon(pr.end))}`; };
 /* (8.18) La corsa-camminata comincia a marzo (runFrom); da dicembre a
-   febbraio la seduta a ritmo costante è una camminata veloce in salita
-   all'aperto (walkDay). Trasporti e fase specifica restano da dicembre
+   febbraio la seduta a ritmo costante è una camminata veloce (walkDay; dalla
+   9.26 in salita sul tapis roulant o in piano all'aperto). Trasporti e fase specifica restano da dicembre
    (specFrom). */
 const runOn = date => { const sp = SP(); return !!sp && noonOf(date) >= isoNoon(sp.runFrom); };
 const spDateText = () => { const sp = SP(); return sp ? `${isoNoon(sp.date).getDate()}-${dateIt(isoNoon(sp.dateTo || sp.date))}` : ''; };
@@ -4887,39 +4897,64 @@ function buildRun(meta, budget) {
            run: { level: rs.L, planned: main.sets, full, light, check, sim: !!sim.length } };
 }
 /* ---------------------------------------------------------------------------
-   CAMMINATA VELOCE IN SALITA (dalla 8.18, da dicembre a febbraio)
-   Su richiesta, la corsa entra solo a marzo. Al suo posto, nella seduta a
-   ritmo costante, una camminata veloce in salita all'aperto che serve a più
-   obiettivi insieme:
+   CAMMINATA DELLA PREPARAZIONE (dalla 8.18, da dicembre a febbraio)
+   Nella seduta a ritmo costante, al posto della corsa che entra a marzo, una
+   camminata veloce che serve a più obiettivi insieme:
      · 150′ aerobici: minuti moderati come la bici (OMS 2020);
-     · Spartan Race: 5 km su terreno vario si fanno anche camminando, e il
-       tempo in piedi su salite e sterrato prepara la corsa di marzo;
+     · Spartan Race di Misano: percorso piano e veloce, 5 km che si fanno
+       anche camminando; il tempo in piedi prepara la corsa di marzo;
      · Tuscany Trail: le salite a piedi spingendo la bici carica;
      · grasso di pancia e gambe: conta la spesa energetica di tutta la
-       settimana, perché il grasso non si toglie in un punto preciso (sei
-       settimane di esercizi per l'addome non hanno ridotto il grasso
-       addominale: Vispute et al. 2011, J Strength Cond Res 25(9):2559-2564).
-   Tappe mensili (regola operativa dell'app): a dicembre passo svelto con
-   qualche salita; a gennaio tratti in salita di 2-5 minuti; a febbraio salite
-   più lunghe e, se il ginocchio è tranquillo, uno zaino leggero (3-5 kg).
+       settimana (Vispute et al. 2011, J Strength Cond Res 25(9):2559-2564).
+   (9.26) Su indicazione dell'utente, per il ginocchio: all'aperto solo in
+   piano; la salita sul tapis roulant, che non ha discesa. In montagna resta
+   una scelta possibile, non proposta: 45′ di salita vogliono dire almeno 40′
+   di discesa, il tratto che carica di più la rotula (Alexander e Schwameder,
+   atti ISBS; nella corsa Wang/Ho et al. 2018, Phys Ther Sport 34:136-140).
+   In palestra la proposta è il tapis roulant; a casa e in viaggio la
+   camminata in piano all'aperto.
+   Tappe sul tapis roulant (regola operativa dell'app, tetto 12%: con la
+   pendenza crescono lavoro del quadricipite e flessione del ginocchio, Lange
+   et al. 1996, J Orthop Sports Phys Ther 23(5):294-301):
+     dicembre 4-8%; gennaio tratti di 2-5′ all'8-12% alternati a 2-4′ al
+     2-4%; febbraio salite di 5-10′ all'8-12% e, se il ginocchio è
+     tranquillo, zaino leggero (3-5 kg).
    Durata: tutto il tempo della seduta (fra 15 e 45 minuti); in scarico 60%.
-   Se piove, «Cambia attrezzo» riporta la bici.
 --------------------------------------------------------------------------- */
+const walkIds = () => { const w = (SP() || {}).walk || {}; return [w.exId, w.flat, w.mountain].filter(Boolean); };
+/* esercizio della camminata per quella seduta: scelto a mano, se è uno dei
+   tre e si può fare lì; altrimenti tapis roulant in palestra, piano altrove */
+function walkExFor(meta) {
+  const w = (SP() || {}).walk || {};
+  const ok = e => e && !e.retired && e.setup.includes(S.setup) && !isAvoided(e.id);
+  const p = pickOf(meta.idx);
+  if (p && p.exId && walkIds().includes(p.exId) && ok(exById(p.exId))) return exById(p.exId);
+  const first = S.setup === 'gym' ? [w.exId, w.flat] : [w.flat];
+  for (const id of first) { const e = exById(id); if (ok(e)) return e; }
+  return null;
+}
 function walkDay(meta) {
   const sp = SP();
   if (!sp || !sp.walk || !meta || !meta.isCardio || meta.tmplIdx !== 1 || meta.mobilityWeek) return false;
   const d = metaDate(meta);
   if (spPhase(d) !== 'run' || runOn(d)) return false;
   const p = pickOf(meta.idx);
-  if (p && ((p.exId && p.exId !== sp.walk.exId) || (p.mode && p.mode !== 'walk'))) return false;
-  const ex = exById(sp.walk.exId);
-  if (!ex || ex.retired || !ex.setup.includes(S.setup) || isAvoided(ex.id)) return false;
-  return true;
+  if (p && ((p.exId && !walkIds().includes(p.exId)) || (p.mode && p.mode !== 'walk'))) return false;
+  return !!walkExFor(meta);
 }
 const walkOkFor = meta => { const sp = SP(); if (!sp || !sp.walk || !meta || meta.tmplIdx !== 1 || meta.mobilityWeek) return false;
   const d = metaDate(meta); return spPhase(d) === 'run' && !runOn(d); };
+/* (9.26) perché quella camminata, per il riquadro «Cambia attrezzo» */
+function walkWhy(id) {
+  const w = (SP() || {}).walk || {};
+  if (id === w.exId) return 'da dicembre a febbraio: la salita della settimana, senza discesa; pendenza al massimo 12%';
+  if (id === w.flat) return 'da dicembre a febbraio: camminata veloce all\'aperto, solo in piano';
+  if (id === w.mountain) return 'solo se scegli la montagna: dopo la salita c\'è la discesa, il tratto più pesante per il ginocchio';
+  return '';
+}
 function buildWalk(meta, budget) {
-  const ex = exById(SP().walk.exId);
+  const sp = SP(), w = sp.walk;
+  const ex = walkExFor(meta);
   const date = metaDate(meta), deload = meta.profile.label === 'Scarico';
   const used = new Set([ex.id]);
   const alt = { patterns: ['cardio', 'finisher'], types: ['strength'], modes: ['walk'] };
@@ -4929,23 +4964,37 @@ function buildWalk(meta, budget) {
   }, extra || {});
   const y = date.getFullYear(), m = date.getMonth();
   const stage = (y < 2027) ? 0 : m === 0 ? 1 : 2;
-  const notes = [
-    'Dicembre: passo svelto su un percorso con qualche salita; in discesa passi corti e lenti',
-    'Gennaio: tratti in salita di 2-5 minuti a passo deciso, recupero camminando in piano',
-    'Febbraio: salite più lunghe; se il ginocchio è tranquillo, zaino leggero (3-5 kg): trasporti della Spartan e bici spinta a mano al Tuscany Trail'];
+  const kind = ex.id === w.exId ? 'tread' : ex.id === w.mountain ? 'mountain' : 'flat';
+  const NOTES = {
+    tread: [
+      'Dicembre: pendenza fra il 4 e l\'8%, cambiandola ogni tanto; velocità da camminata sostenuta',
+      'Gennaio: tratti di 2-5 minuti all\'8-12% alternati a 2-4 minuti al 2-4%',
+      'Febbraio: salite di 5-10 minuti all\'8-12%; se il ginocchio è tranquillo, zaino leggero (3-5 kg): trasporti della Spartan e bici spinta a mano al Tuscany Trail'],
+    flat: [
+      'Dicembre: passo svelto su un percorso piano, senza discese',
+      'Gennaio: tratti di 2-5 minuti a passo deciso, poi passo normale; sempre in piano',
+      'Febbraio: passo deciso più a lungo; se il ginocchio è tranquillo, zaino leggero (3-5 kg); sempre in piano'],
+    mountain: [
+      'In montagna: conta la discesa nel tempo; passi corti e lenti, bastoncini',
+      'In montagna: salita a passo deciso, discesa lenta e a passi corti, bastoncini',
+      'In montagna: salita più lunga solo se la discesa è dolce; zaino leggero solo se il ginocchio è tranquillo']
+  };
   const g = PROG.goals.cardioSteady;
-  const warm = timed('warmup', 'cardioWarm', 'Camminata tranquilla', 1, 300, 0, 'In piano, passo che si allunga piano piano');
-  const main = timed('cardio', 'cardioSteady', 'Camminata in salita', 1, 900, 0,
-    `${notes[stage]}${deload ? ' · settimana di scarico: più corta' : ''}`,
-    { rpe: '5-6/10: respiro accelerato, riesci a parlare a frasi brevi; ginocchio al massimo 2 su 10', source: ex.source, goalLabel: 'Camminata veloce in salita' });
-  const cool = timed('cooldown', 'cardioCool', 'Camminata lenta', 1, 180, 0, 'In piano, respiro che rallenta');
+  const warm = timed('warmup', 'cardioWarm', 'Camminata tranquilla', 1, 300, 0, kind === 'tread' ? 'In piano, passo che si allunga piano piano' : 'Passo che si allunga piano piano');
+  const main = timed('cardio', 'cardioSteady', kind === 'flat' ? 'Camminata veloce' : 'Camminata in salita', 1, 900, 0,
+    `${NOTES[kind][stage]}${deload ? ' · settimana di scarico: più corta' : ''}`,
+    { rpe: '5-6/10: respiro accelerato, riesci a parlare a frasi brevi; ginocchio al massimo 2 su 10', source: ex.source,
+      goalLabel: kind === 'flat' ? 'Camminata veloce in piano' : kind === 'tread' ? 'Camminata in salita sul tapis roulant' : 'Camminata in montagna' });
+  const cool = timed('cooldown', 'cardioCool', kind === 'tread' ? 'Camminata lenta in piano' : 'Camminata lenta', 1, 180, 0,
+    kind === 'tread' ? 'Pendenza a zero, respiro che rallenta' : 'Respiro che rallenta');
   const stretches = cardioStretches(meta, used);
   const items = [warm, main, cool].concat(stretches);
   const room = budget * 60 / paceOf('cardio') - rawSeconds(items.filter(it => it !== main)) - CHANGE_SEC.cardio;
   let sec = clampN(Math.floor(room / 60) * 60, 900, 2700);
   if (deload) sec = Math.max(900, Math.round(sec * 0.6 / 60) * 60);
   main.hold = sec;
-  return { label: 'Camminata in salita · Spartan e Tuscany Trail', type: 'cardio', items, mode: 'walk' };
+  const lbl = kind === 'tread' ? 'Camminata in salita sul tapis roulant' : kind === 'flat' ? 'Camminata veloce in piano' : 'Camminata in montagna';
+  return { label: `${lbl} · Spartan e Tuscany Trail`, type: 'cardio', items, mode: 'walk' };
 }
 
 /* (8) Mini-percorso a ostacoli: dopo la corsa-camminata, senza pause lunghe,
@@ -6996,7 +7045,7 @@ function openSpartan() {
       ${goalRow('pull', mP, `Traguardo ${mP.T} trazioni pulite di fila (fune, muri, Hercules hoist) · ${srcTxt(mP)}. L'obiettivo del programma resta ${pullTarget().n} a fine maggio.`)}
       ${goalRow('hang', mH, `Traguardo ${mH.T} secondi appeso con le spalle attive (monkey bars, multi-rig) · ${srcTxt(mH)}.`)}
       ${goalRow('burpee', mB, `Traguardo ${mB.T} di fila in forma corretta, la penalità del giavellotto e di ogni ostacolo fallito. Livello «${esc(b.level)}»${b.byChoice ? ', scelto da te in seduta' + (S.kneeCare ? ' (con la priorità al ginocchio l\'app non lo proporrebbe da sola)' : '') : ''}${b.L < b.maxL ? `: con ${b.next} di fila passi al livello successivo` : ''}${b.capped && !b.byChoice ? '. Il livello regolamentare, con il salto, l\'app non lo propone da sola finché è attiva la priorità al ginocchio: puoi sceglierlo tu nel menu del livello, meglio sentito il fisioterapista' : ''}. Conta la serie migliore di fila, non il totale della seduta; una serie a un livello più difficile vale anche per quelli più facili · ${srcTxt(mB)}.`)}
-      ${goalRow('run', mR, !runOn(Date.now()) ? `Dal ${dateIt(runFrom)} la seduta a ritmo costante diventa corsa-camminata all'aperto, una volta a settimana${noonOf(Date.now()) < runFrom && sp.walk ? ` (dal ${dateIt(specFrom)} a febbraio camminata veloce in salita all'aperto)` : ''}. Traguardo: ${runSpecText(rs.levels[rs.max])}, circa ${sp.targets.runKm} km per chi corre piano.`
+      ${goalRow('run', mR, !runOn(Date.now()) ? `Dal ${dateIt(runFrom)} la seduta a ritmo costante diventa corsa-camminata all'aperto e in piano, una volta a settimana${noonOf(Date.now()) < runFrom && sp.walk ? ` (dal ${dateIt(specFrom)} a febbraio camminata in salita sul tapis roulant o veloce in piano all'aperto)` : ''}. Traguardo: ${runSpecText(rs.levels[rs.max])}, circa ${sp.targets.runKm} km per chi corre piano.`
         : `Ora: ${runSpecText(rs.spec)}. Traguardo: ${runSpecText(rs.levels[rs.max])}, circa ${sp.targets.runKm} km${rs.km ? ` · distanza migliore registrata ${String(rs.km).replace('.', ',')} km` : ''}. Il livello sale solo se il giorno dopo il ginocchio è tranquillo.`)}
     </ul>
 
@@ -7008,7 +7057,7 @@ function openSpartan() {
     <ul class="small" style="padding-left:18px">
       <li><b>Forza A, B e C</b>: invariate. Il test delle trazioni in Forza A, fino alla gara, è anche lo Spartan Race check.</li>
       <li><b>Seduta a intervalli</b>: dopo il riscaldamento, a fresco, burpees per livelli e sospensione alla sbarra${S.setup === 'gym' ? '' : ' (a casa solo burpees)'}; dal ${dateIt(specFrom)} anche un trasporto (contadino o in abbraccio, a settimane alterne). Poi gli scatti, nel tempo che resta.</li>
-      <li><b>Seduta a ritmo costante</b>: ${sp.walk ? `dal ${dateIt(specFrom)} a febbraio camminata veloce in salita all'aperto (minuti aerobici, terreno vario della Spartan, salite a piedi del Tuscany Trail; tappe mensili, zaino leggero da febbraio se il ginocchio è tranquillo); ` : ''}dal ${dateIt(runFrom)} corsa-camminata all'aperto, una volta a settimana, con il timer che suona ai cambi. Se piove o il ginocchio protesta, «Cambia attrezzo» riporta la bici.</li>
+      <li><b>Seduta a ritmo costante</b>: ${sp.walk ? `dal ${dateIt(specFrom)} a febbraio camminata in salita sul tapis roulant, senza discesa (pendenza al massimo 12%), oppure veloce in piano all'aperto (minuti aerobici, tempo in piedi per la Spartan, salite a piedi del Tuscany Trail; tappe mensili, zaino leggero da febbraio se il ginocchio è tranquillo); ` : ''}dal ${dateIt(runFrom)} corsa-camminata all'aperto e in piano, una volta a settimana, con il timer che suona ai cambi. Se piove o il ginocchio protesta, «Cambia attrezzo» riporta la bici.</li>
       <li><b>Settimane di scarico</b>: blocco Spartan e corsa più corti, nessun aumento di livello.</li>
       <li><b>Settimana del traguardo di aprile e settimana della gara</b>: tutto leggero, nessun check. Dopo il traguardo di aprile una settimana di recupero, poi il piano riparte con gli stessi contenuti (burpees, sospensione, trasporti, corsa-camminata, simulazioni) e check «supera il tuo massimo» fino alla gara; dopo la gara il piano torna com'era.</li>
       <li>Le serie del blocco Spartan non contano nel volume dei gruppi muscolari: sono condizionamento.</li>
@@ -7156,7 +7205,7 @@ function spCyclesHtml() {
   const runFrom = dateIt(isoNoon(sp.runFrom)), specFrom = dateIt(isoNoon(sp.specFrom || sp.runFrom));
   return `<h3 style="margin-top:14px;font-size:15px">Preparazione Spartan Race (traguardo ${spPrepText()}, gara ${spDateText()})</h3>
     <ul class="small" style="padding-left:18px">
-      <li><b>Per calendario</b>: da ora burpees e sospensione alla sbarra nella seduta a intervalli; dal ${specFrom} si aggiunge un trasporto e la seduta a ritmo costante diventa camminata veloce in salita all'aperto, dal ${runFrom} corsa-camminata (una volta a settimana); settimana della gara leggera; dopo la gara il piano torna com'era. Forza A, B e C non cambiano.</li>
+      <li><b>Per calendario</b>: da ora burpees e sospensione alla sbarra nella seduta a intervalli; dal ${specFrom} si aggiunge un trasporto e la seduta a ritmo costante diventa camminata in salita sul tapis roulant o veloce in piano all'aperto, dal ${runFrom} corsa-camminata all'aperto in piano (una volta a settimana); settimana della gara leggera; dopo la gara il piano torna com'era. Forza A, B e C non cambiano.</li>
       <li><b>Secondo i tuoi risultati</b>: il livello dei burpees sale con ${(sp.burpee.advance || []).join(' e ')} di fila; le ripetizioni sono circa il 60-70% del tuo massimo; la sospensione il 60% del tuo massimo; la corsa sale di un livello solo se il giorno dopo il ginocchio è tranquillo, resta ferma se ha dato fastidio, scende se il giorno dopo andava peggio.</li>
       <li><b>Spartan Race check</b> nella prima settimana di ogni blocco: trazioni (Forza A), burpees e sospensione (intervalli), corsa-camminata (dal ${runFrom}). Dettagli e date in Progressi › Spartan Race.</li>
       <li><b>Settimana dopo il traguardo di aprile</b> (e dopo la gara): recupero, cioè forza leggera (al massimo 2 serie, stessi carichi), aerobico solo a ritmo facile e mobilità; stelle fuori dalla progressione come nello scarico.</li>
@@ -7339,7 +7388,7 @@ function alternativesFor(item, sess) {
     // (7S 0) la corsa-camminata non è un'alternativa alla bici: si sceglie solo
     // nella seduta di corsa della preparazione Spartan
     (!(e.cardioModes || []).includes('run') || (alt.modes || []).includes('run')) &&
-    (!(e.cardioModes || []).includes('walk') || (alt.modes || []).includes('walk')) && !(e.cardioModes || []).includes('mtb'));
+    (!walkOnly(e) || (alt.modes || []).includes('walk')) && !(e.cardioModes || []).includes('mtb'));
   if (alt.roles && pool.length < 2) {
     pool = DB.exercises.filter(e => e.setup.includes(S.setup) && e.pattern === 'pullup');
   }
@@ -7508,7 +7557,9 @@ function openExercisePicker(item, sess, after, opts) {
    Aerobico: si sceglie l'attrezzo e, se serve, il tipo di lavoro (intervalli o
    ritmo costante). Mobilità: si sceglie quale dei due schemi svolgere.
 --------------------------------------------------------------------------- */
-const cardioModeWord = m => m === 'hiit' ? 'intervalli' : m === 'run' ? 'corsa-camminata' : m === 'walk' ? 'camminata in salita' : 'ritmo costante';
+/* (9.26) esercizi che esistono solo come camminata della preparazione */
+const walkOnly = e => { const ms = (e && e.cardioModes) || []; return ms.length > 0 && ms.every(x => x === 'walk'); };
+const cardioModeWord = m => m === 'hiit' ? 'intervalli' : m === 'run' ? 'corsa-camminata' : m === 'walk' ? 'camminata della preparazione' : 'ritmo costante';
 
 function openSessionPicker(sess) {
   const meta = sessionMeta(sess.idx);
@@ -7535,7 +7586,7 @@ function openCardioPicker(sess, meta, opt) {
   const walkOk = walkOkFor(meta);
   const pool = DB.exercises.filter(e => (e.pattern === 'cardio' || e.pattern === 'finisher') &&
       !e.retired && e.setup.includes(S.setup) && (e.cardioModes || []).length &&
-      (!(e.cardioModes || []).includes('run') || runOk) && (!(e.cardioModes || []).includes('walk') || walkOk) && !(e.cardioModes || []).includes('mtb'))
+      (!(e.cardioModes || []).includes('run') || runOk) && (!walkOnly(e) || walkOk) && !(e.cardioModes || []).includes('mtb'))
     .sort((a, b) => a.name.localeCompare(b.name));
   // (8.4) in seduta: finché nulla è registrato si può cambiare tutto; dopo,
   // solo l'attrezzo, fra quelli che reggono il tipo di lavoro già iniziato
@@ -7546,9 +7597,9 @@ function openCardioPicker(sess, meta, opt) {
     const ms = ex.cardioModes || [];
     const isCur = ex.id === curId;
     const care = S.kneeCare && ex.kneeFriendly === false;
-    const why = isCur ? 'in programma oggi'
+    const why = isCur ? 'in programma oggi' + (walkOk && ms.includes('walk') && walkWhy(ex.id) ? ' · ' + walkWhy(ex.id) : '')
       : ms.includes('run') ? 'preparazione Spartan: la corsa della settimana, livelli guidati dal ginocchio'
-      : ms.includes('walk') ? 'da dicembre a febbraio: camminata veloce in salita all\'aperto per Spartan, Tuscany Trail e 150′'
+      : walkOk && ms.includes('walk') && walkWhy(ex.id) ? walkWhy(ex.id)
       : care ? 'flessione profonda sotto carico: non viene proposto da solo con la priorità al ginocchio'
       : ms.includes(mode) ? 'adatto al lavoro a ' + cardioModeWord(mode)
       : 'si può fare solo a ' + ms.map(cardioModeWord).join(' o ');
@@ -7570,7 +7621,8 @@ function openCardioPicker(sess, meta, opt) {
     const ex = exById(li.dataset.ckex);
     const ms = ex.cardioModes || [];
     // se l'attrezzo non regge il tipo di lavoro del giorno, si adatta il lavoro
-    const m = ms.includes(mode) ? mode : ms[0];
+    // (9.26) nei mesi della camminata il tapis roulant fa la camminata della preparazione
+    const m = walkOk && ms.includes('walk') && !begun ? 'walk' : ms.includes(mode) ? mode : ms[0];
     setPick(meta.idx, { exId: ex.id, mode: m });
     closeModal(() => { if (live) liveCardioChange(ex.id, begun); else { homeSel = 'session'; renderHome(); } });
   });
@@ -7984,7 +8036,7 @@ function renderHomeWeek() {
     week += `<li class="wk ${dn || sk ? 'done' : (isCal && weekdayIdx() === 6 ? 'now' : 'next')}" data-mtb="${isCal ? 1 : ''}">
       <span class="wknum cardio">${dn ? '✓' : sk ? '–' : 'D'}</span>
       <div class="nm"><b>Uscita in mountain bike</b>
-        <div class="small muted">domenica · ${ttPhase(sunW) === 'keep' ? 'Mantenimento in MTB' : 'Preparazione per Tuscany Trail'} · ${dn ? fmtMin(dn.minutes) + (rideMode(dn) === 'mtb' ? ' fatta' : ` fatta con ${MTB_MODES[rideMode(dn)].short}`) : sk ? 'segnata come «non la faccio»' : (pl.skip ? 'niente uscita (Spartan Race)' : fmtMin(pl.min) + ' · se non puoi uscire: spinning, cyclette o camminata')}</div></div>
+        <div class="small muted">domenica · ${ttPhase(sunW) === 'keep' ? 'Mantenimento in MTB' : 'Preparazione per Tuscany Trail'} · ${dn ? fmtMin(dn.minutes) + (rideMode(dn) === 'mtb' ? ' fatta' : ` fatta con ${MTB_MODES[rideMode(dn)].short}`) : sk ? 'segnata come «non la faccio»' : (pl.skip ? 'niente uscita (Spartan Race)' : fmtMin(pl.min) + ' · se non puoi uscire: spinning, cyclette, camminata in piano o tapis roulant')}</div></div>
       ${dn ? '<span class="wkbadge done">✓ svolta</span>' : sk ? '<span class="wkbadge done">saltata</span>' : isCal && weekdayIdx() === 6 ? '<span class="wkbadge">di oggi</span>' : isCal && weekdayIdx() === 5 ? '<span class="wkbadge alt">domani</span>' : '<span class="chev">›</span>'}</li>`;
   }
   const coreS = sessionFor(S.sessionIndex, 'core');
@@ -11236,7 +11288,7 @@ function renderSettings() {
         movimento non ti dà dolore, togli la spunta e torna disponibile.</p>
       <div class="switch"><span>Obiettivo trazioni e muscle-up<br><span class="small muted">15 trazioni pulite di fila e 2 muscle-up a fine programma: lavoro per tappe dopo i due esercizi principali, test dopo ogni scarico, sospensione in chiusura se resta tempo. Dettagli in Progressi.</span></span>
         <input type="checkbox" id="pullChk" ${S.pullupGoal ? 'checked' : ''}></div>
-      ${SP() ? `<div class="switch"><span>Preparazione Spartan Race<br><span class="small muted">Sprint di ${esc(SP().place)}, ${spDateText()} (preparazione ancorata ad aprile, poi si migliora): burpees e sospensione nella seduta a intervalli, camminata in salita da dicembre e corsa-camminata settimanale dal ${dateIt(isoNoon(SP().runFrom))}, Spartan Race check dopo ogni scarico. Forza A, B e C invariate. Dettagli in Progressi.</span></span>
+      ${SP() ? `<div class="switch"><span>Preparazione Spartan Race<br><span class="small muted">Sprint di ${esc(SP().place)}, ${spDateText()} (preparazione ancorata ad aprile, poi si migliora): burpees e sospensione nella seduta a intervalli, camminata da dicembre (salita sul tapis roulant, all'aperto solo in piano) e corsa-camminata settimanale in piano dal ${dateIt(isoNoon(SP().runFrom))}, Spartan Race check dopo ogni scarico. Forza A, B e C invariate. Dettagli in Progressi.</span></span>
         <input type="checkbox" id="spChk" ${S.spartan !== false ? 'checked' : ''}></div>` : ''}
       ${TT() ? `<div class="switch"><span>Preparazione Tuscany Trail<br><span class="small muted">${dateIt(isoNoon(TT().event))}-${dateIt(isoNoon(TT().eventEnd))}: uscita in mountain bike ogni domenica, seduta a intervalli sulla bici da spinning, scarico pre-gara di due settimane. Dettagli in Progressi.</span></span>
         <input type="checkbox" id="ttChk" ${S.tuscany !== false ? 'checked' : ''}></div>` : ''}
@@ -11262,7 +11314,7 @@ function renderSettings() {
     <div class="card">
       <h2>Grasso addominale</h2>
       <p class="small muted">Tre leve, in ordine di peso. <b>L'alimentazione</b>: un deficit calorico moderato è ciò che riduce davvero il grasso, e con circa 1,6 g di proteine per kg di peso al giorno il muscolo si conserva mentre il grasso cala. <b>I pesi</b>: riducono anche il grasso viscerale, oltre a costruire muscolo. <b>Il lavoro a intervalli</b>: fra tutte le modalità è la più efficace sul grasso viscerale, già con poco tempo a settimana.</p>
-      <p class="small muted">Dalla 5.0 la settimana ha due sedute aerobiche (intervalli e ritmo costante) su bici da spinning, cyclette orizzontale, sacco, vogatore o scalini; niente corsa, nuoto o ellittico. Il finale metabolico si aggiunge anche alle sedute di forza quando scegli 50 minuti, o con 40-45 se avanza tempo.</p>
+      <p class="small muted">Dalla 5.0 la settimana ha due sedute aerobiche (intervalli e ritmo costante) su bici da spinning, cyclette orizzontale, sacco, vogatore, scalini o (9.26) tapis roulant in salita, solo camminando; niente corsa, nuoto o ellittico. Il finale metabolico si aggiunge anche alle sedute di forza quando scegli 50 minuti, o con 40-45 se avanza tempo.</p>
       <div class="switch" style="border:0"><span>Finale in palestra</span>
         <select id="finSel" style="width:190px;min-height:44px;background:var(--surface2);border:1px solid var(--line);border-radius:10px;padding:0 10px">
           ${(PROG.finisherOptions || []).map(o => `<option value="${o.id}" ${(FINISHER_MAP[S.finisher] || S.finisher || 'a_spinning') === o.id ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}
@@ -11271,7 +11323,7 @@ function renderSettings() {
         <select id="finHomeSel" style="width:190px;min-height:44px;background:var(--surface2);border:1px solid var(--line);border-radius:10px;padding:0 10px">
           ${FINISHER_HOME_OPTIONS.map(o => `<option value="${o.id}" ${(S.finisherHome || 'f_boxing') === o.id ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}
         </select></div>
-      <p class="small muted" style="margin-top:6px">«Nessun finale» vale ovunque. Camminate e macchina a scalini sono a ritmo costante (12 minuti) e contano come attività moderata; sul grasso viscerale gli intervalli restano la scelta più efficace. La camminata in salita c'è solo in viaggio: a casa diventa in piano. Niente corsa. Bici: sella alta, sempre seduti, cadenza alta. Se la rotula protesta, la cyclette orizzontale o il sacco caricano meno il ginocchio. Dopo i 50 anni, per l'alta intensità serve il via libera del medico se hai fattori di rischio cardiovascolare. Il girovita si registra in Progressi.</p>
+      <p class="small muted" style="margin-top:6px">«Nessun finale» vale ovunque. Camminate e macchina a scalini sono a ritmo costante (12 minuti) e contano come attività moderata; sul grasso viscerale gli intervalli restano la scelta più efficace. La camminata all'aperto è in piano; la salita c'è solo sul tapis roulant, in palestra (al massimo 12%). Niente corsa, e mai sul tapis roulant. Bici: sella alta, sempre seduti, cadenza alta. Se la rotula protesta, la cyclette orizzontale o il sacco caricano meno il ginocchio. Dopo i 50 anni, per l'alta intensità serve il via libera del medico se hai fattori di rischio cardiovascolare. Il girovita si registra in Progressi.</p>
     </div>
 
     <div class="card">

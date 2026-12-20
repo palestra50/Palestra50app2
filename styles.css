@@ -931,3 +931,4 @@ body.light .goalbar{background:#E3E9EF}
 /* (8.32) scelta dell'attività al posto dell'uscita in MTB */
 .seg.mtbmodes{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .seg.mtbmodes button{white-space:normal;line-height:1.2;min-height:40px}
+.seg.mtbmodes button:last-child:nth-child(odd){grid-column:1/-1}
