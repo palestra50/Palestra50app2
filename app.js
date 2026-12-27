@@ -2941,8 +2941,12 @@ function buildStrength(meta, budget) {
     // (8.21) esercizi con una dose propria (lanci della palla medica: pochi,
     // alla massima velocità) qualunque sia lo slot
     if (ex.goalOverride && PROG.goals[ex.goalOverride]) goalKey = ex.goalOverride;
+    // (9.27) ripiego su un esercizio di un altro muscolo (in viaggio: curl con
+    // band nello slot del tricipite, capo lungo): la nota dello slot non vale
+    const offFocus = !!(slot.focus && !(ex.focus || []).some(f => slot.focus.includes(f)) && !(slot.fallback || []).some(f => (ex.focus || []).includes(f)));
+    const slotNote = offFocus ? '' : (slot.note || '');
     // con un focus lo slot conta solo per il muscolo: il primo resta comunque 'key'
-    main.push({ exId: ex.id, note: slot.note || '', baseNote: slot.note || '', goalKey, role: main.length < 2 ? 'key' : 'main',
+    main.push({ exId: ex.id, note: slotNote, baseNote: slotNote, goalKey, role: main.length < 2 ? 'key' : 'main',
                 alt: { patterns: slot.patterns.slice(), types: ['strength', 'core'], ...(slot.focus ? { focus: slot.focus.concat(slot.fallback || []) } : {}) },
                 ...(slot.ss ? { ssSlot: slot.ss } : {}),
                 ...(keepOn(slot) ? { keep: true } : {}),
@@ -3060,6 +3064,123 @@ function buildStrength(meta, budget) {
   const gLabel = meta.phase && PROG.goals[(meta.phase.ph.goals || [])[meta.tmplIdx]]
     ? PROG.goals[meta.phase.ph.goals[meta.tmplIdx]].label : '';
   return { label: tmpl.label + (meta.recovery ? ' · recupero' : meta.maint ? ' · mantenimento' : ''), type: 'strength', items, dayGoalLabel: gLabel, trimmed };
+}
+
+/* ---------------------------------------------------------------------------
+   (9.27) SEDUTA TOTAL BODY DI RISERVA
+   Richiesta dell'utente: per ogni settimana una seduta da fare quando non si
+   riesce a fare nessuna delle sedute di potenziamento previste. È costruita
+   dalle sedute di quella settimana (stessa fase, stesso blocco, stessi
+   esercizi, stesse ripetizioni e carichi): un esercizio per ogni schema
+   fondamentale, nell'ordine
+     gambe (squat o affondo) · spinta orizzontale · blocco trazioni ·
+     tirata orizzontale · cerniera dell'anca · core · spalle,
+   poi, se resta tempo, i complementari delle tre sedute.
+   Dose (Spiering et al. 2021, J Strength Cond Res 35(5):1449-1458, rassegna
+   narrativa): la forza si mantiene anche con 1 seduta a settimana e poche
+   serie se resta l'INTENSITÀ (carico relativo); negli adulti più anziani per
+   la massa muscolare possono servire 2 sedute e 2-3 serie per esercizio.
+   Bickel et al. 2011 (Med Sci Sports Exerc 43(7):1177-1187): a 60-75 anni la
+   forza si conserva meglio della dimensione delle fibre, che con dosi basse
+   cala. Quindi: stessi carichi e ripetizioni del programma, 3 serie ai
+   fondamentali e alle trazioni, 2 agli altri (PROG.maintenance). Serve a
+   non perdere la settimana, non a progredire come con le sedute previste.
+   Prende il posto della prima seduta di potenziamento ancora da fare (scelta
+   salvata come S.sessPick[idx] = { tb: true }, che segue la seduta quando
+   cambia giorno); le altre restano in programma. Una sola per settimana, e
+   solo se nella settimana non c'è ancora una seduta di potenziamento svolta.
+--------------------------------------------------------------------------- */
+const TB_NEEDS = [
+  { k: 'legs', pats: ['squat', 'lunge'], role: 'key', word: 'gambe' },
+  { k: 'pushH', pats: ['pushH'], role: 'key', word: 'spinta' },
+  { k: 'pull', pull: true, word: 'trazioni' },
+  { k: 'pullH', pats: ['pullH', 'pullV'], role: 'main', word: 'tirata', key3: true },
+  { k: 'hinge', pats: ['hinge'], role: 'main', word: 'catena posteriore', key3: true },
+  { k: 'core', pats: ['coreAnti', 'coreFlex'], role: 'main', word: 'core' },
+  { k: 'shoulder', pats: ['pushV', 'shoulderIso'], role: 'main', word: 'spalle' }
+];
+const TB_MAX_EXTRAS = 3;
+const isTestItem = it => /Test$/.test(it.goalKey || it.goal || '');
+function weekStrengthIdx(W) {
+  const w0 = weekStart(W), out = [];
+  for (let q = 0; q < weekLen(W); q++) { const m = sessionMeta(w0 + q); if (m.isStrength) out.push(w0 + q); }
+  return out;
+}
+/* stato della riserva per la settimana W del programma */
+function tbWeekState(W) {
+  const all = weekStrengthIdx(W);
+  const done = programWeekLogs(W).filter(x => !isSkipped(x) && (x.kind === 'strength' || x.totalBody)).length;
+  const picked = all.find(i => (pickOf(i) || {}).tb);
+  const open = all.filter(i => i >= S.sessionIndex);
+  return { all, done, picked: picked == null ? null : picked, open, target: picked != null ? picked : (open[0] == null ? null : open[0]) };
+}
+/* si può proporre la riserva al posto della seduta idx? */
+function tbOfferable(idx) {
+  const m = sessionMeta(idx), W = m.weekAbs;
+  if (W !== weekOfIdx(S.sessionIndex) || isMobilityWeek(W) || !m.isStrength || idx < S.sessionIndex) return false;
+  const st = tbWeekState(W);
+  return st.done === 0 && (st.picked == null || st.picked === idx);
+}
+function buildTotalBody(meta, budget) {
+  const W = meta.weekAbs;
+  const metas = weekStrengthIdx(W).map(i => sessionMeta(i));
+  const was = volProbe;
+  let built = [];
+  volProbe = true;   // senza supplementari, finale e proiezioni della settimana
+  try { built = metas.map(m => ({ m, s: buildStrength(m, 60) })); } finally { volProbe = was; }
+  const mt = PROG.maintenance || {}, k3 = mt.keySets || 3, o2 = mt.otherSets || 2;
+  const taper = ttPhase(metaDate(meta)) === 'taper';
+  const short = t => String(t || '').split(' · ')[0];
+  const clone = (it, m) => {
+    const c = JSON.parse(JSON.stringify(it));
+    ['ss', 'ssRole', 'ssN', 'ssSlot'].forEach(k => delete c[k]);
+    c.tbFrom = short(m.program.strengthDays[m.tmplIdx].label);
+    return c;
+  };
+  const cand = [];
+  built.forEach(({ m, s }) => s.items.forEach(it => {
+    if (!['key', 'main', 'pull'].includes(it.role) || isTestItem(it)) return;
+    cand.push({ it, m });
+  }));
+  const used = new Set(), items = [];
+  const setSets = (c, n) => { if (taper) n = Math.min(n, 2); const lim = c.perSide ? n * 2 : n; c.sets = Math.min(c.sets, lim); c.doseSets = c.sets; };
+  TB_NEEDS.forEach(nd => {
+    if (nd.pull) {
+      // il blocco trazioni della prima seduta che lo ha (senza il test)
+      const src = built.find(({ s }) => s.items.some(it => it.block === 'pullup' && it.role === 'pull' && !isTestItem(it)));
+      if (!src) return;
+      src.s.items.filter(it => it.block === 'pullup' && it.role === 'pull' && !isTestItem(it) && !used.has(it.exId)).forEach(it => {
+        const c = clone(it, src.m); setSets(c, k3);
+        c.note = `da ${c.tbFrom}`; c.baseNote = c.note; used.add(c.exId); items.push(c);
+      });
+      return;
+    }
+    const hit = cand.find(({ it }) => !used.has(it.exId) && it.block !== 'pullup' && nd.pats.includes((exById(it.exId) || {}).pattern));
+    if (!hit) return;
+    const c = clone(hit.it, hit.m);
+    c.role = nd.role; setSets(c, nd.role === 'key' || nd.key3 ? k3 : o2);
+    c.note = `da ${c.tbFrom}`; c.baseNote = c.note;
+    used.add(c.exId); items.push(c);
+  });
+  // il resto delle sedute della settimana, se resta tempo
+  const extras = [];
+  cand.forEach(({ it, m }) => {
+    if (extras.length >= TB_MAX_EXTRAS || used.has(it.exId) || it.block === 'pullup') return;
+    const ex = exById(it.exId);
+    if (items.concat(extras).some(x => sameMuscle(exById(x.exId), ex))) return;
+    const c = clone(it, m); c.role = 'extra'; setSets(c, o2);
+    c.note = `Se resta tempo · da ${c.tbFrom}`; c.baseNote = c.note;
+    used.add(c.exId); extras.push(c);
+  });
+  if (budget <= 35) pairSupersets(items);
+  const trimmed = fitToTime(items, budget, []);
+  fillToTime(items, budget, { extras, finisher: null, tail: [], reserve: 0 });
+  // niente serie oltre la dose di mantenimento (fillToTime allunga il petto)
+  items.forEach(it => { if (it.doseSets && it.sets > it.doseSets) it.sets = it.doseSets; });
+  finalizeSupersets(items);
+  equalizeSupersets(items, budget, true);   // in coppia, le serie del più corto: la dose resta quella
+  return { label: 'Total body · riserva della settimana', type: 'strength', items, dayGoalLabel: '', trimmed, totalBody: true,
+    tbFrom: metas.map(m => short(m.program.strengthDays[m.tmplIdx].label)) };
 }
 
 /* (8.25) ALLUNGAMENTI SECONDO LE ESIGENZE
@@ -3706,7 +3827,7 @@ function setPick(idx, p) {
    cambiare attrezzo ricostruisce davvero la seduta. */
 function pickKey(idx) {
   const p = pickOf(idx);
-  return p ? `${p.exId || ''}/${p.mode || ''}/${p.stretch == null ? '' : p.stretch}` : '';
+  return p ? `${p.exId || ''}/${p.mode || ''}/${p.stretch == null ? '' : p.stretch}${p.tb ? '/tb' : ''}` : '';
 }
 
 function cardioPool(mode) {
@@ -5422,7 +5543,7 @@ function buildSession(idx, kind, minutes) {
   if (kind === 'core') {
     body = buildCore(meta);
     body.trimmed = fitToTime(body.items, budget, []);
-  } else if (meta.isStrength) body = buildStrength(meta, budget);
+  } else if (meta.isStrength) body = (pickOf(idx) || {}).tb && !kind ? buildTotalBody(meta, budget) : buildStrength(meta, budget);
   else if (meta.isCardio) body = buildCardio(meta, budget);
   else body = buildStretch(meta, budget);
   // (9.15) il finale aerobico aggiunto oltre il tempo scelto (40-45 minuti) è
@@ -5494,7 +5615,7 @@ function markSessionDone(sess, when, sid) {
     S.logs.push(plannedEntry(sess, it, sid, ts - (sess.items.length - i) * 60000));
   });
   if (!S.sessionLog.some(x => x.sid === sid)) {
-    S.sessionLog.push({ ts, sid, idx: sess.idx, label: sess.label, kind: sess.kind,
+    S.sessionLog.push({ ts, sid, idx: sess.idx, label: sess.label, kind: sess.kind, ...(sess.totalBody ? { totalBody: true } : {}),
       minutes: sess.minutes || estimateMinutes(sess.items), planned: true,
       ...(sess.kind === 'morning' ? { mWeek: sess.mWeek, mDay: sess.mDay, mFocus: sess.focusKey, mLunch: sess.lunchLabel } : {}),
       note: 'Registrata a posteriori' });
@@ -5542,7 +5663,7 @@ function skipSession(sess, why) {
   const done = openLogsOf(sess);
   if (done.length) {
     const sid = done[0].sid, last = Math.max(...done.map(l => l.ts));
-    S.sessionLog.push({ ts: Date.now(), sid, idx: sess.idx, label: sess.label, kind: sess.kind,
+    S.sessionLog.push({ ts: Date.now(), sid, idx: sess.idx, label: sess.label, kind: sess.kind, ...(sess.totalBody ? { totalBody: true } : {}),
       minutes: Math.max(1, Math.round((last - sid) / 60000)), partial: true,
       plannedSets: ((S.resume && S.resume.idx === sess.idx && S.resume.items) || sess.items || []).filter(it => it.role !== 'extra').reduce((a, it) => a + Math.max(0, (it.sets || 0) - (it.extraSets || 0)), 0),
       note: 'Interrotta: svolta in parte' });
@@ -6450,6 +6571,9 @@ function weekSummary(w) {
   }).filter(x => x.n);
   const doneAll = types.reduce((s, x) => s + x.done + x.marked, 0), nAll = types.reduce((s, x) => s + x.n, 0);
   results.push(`Sedute: ${doneAll} di ${nAll} (${types.map(x => `${DAYTYPE_NAME[x.t]} ${x.done + x.marked}/${x.n}`).join(', ')})${types.some(x => x.marked) ? (() => { const n = types.reduce((s, x) => s + x.marked, 0); return `; ${n} ${n === 1 ? 'segnata come svolta' : 'segnate come svolte'}, senza dati da valutare`; })() : ''}.`);
+  // (9.27) settimana coperta dalla seduta di riserva
+  const tbN = ents.filter(e => e.x && e.x.totalBody && !isSkipped(e.x)).length;
+  if (tbN) results.push(`Potenziamento: seduta total body di riserva${types.find(x => x.t === 'strength' && x.done + x.marked > tbN) ? ', oltre alle sedute previste' : ' al posto delle sedute previste'}: utile per mantenere forza e muscoli, non per progredire.`);
   if (mt && mt.active) {
     if (mt.ride) results.push(`Uscita della domenica: ${fmtMin(mt.ride.minutes)}${mt.ride.km ? ` · ${String(mt.ride.km).replace('.', ',')} km` : ''}${rideMode(mt.ride) !== 'mtb' ? ` (${(MTB_MODES[rideMode(mt.ride)] || {}).name || 'alternativa'})` : ''}.`);
     else if (mt.skip) gaps.push('Uscita in MTB della domenica saltata: la durata della prossima resta la stessa.');
@@ -8196,6 +8320,20 @@ function renderHomeResult() {
 
 /* Allenamento del giorno: la seduta di oggi, o quella toccata nel programma
    della settimana. */
+/* (9.27) proposta della seduta total body di riserva */
+function openTbOffer(idx, after) {
+  const W = weekOfIdx(idx), st = tbWeekState(W);
+  const m = sessionMeta(idx), lbl = m.program.strengthDays[m.tmplIdx].label;
+  const names = st.all.map(i => { const mm = sessionMeta(i); return mm.program.strengthDays[mm.tmplIdx].label.split(' · ')[0]; });
+  openModal(`<h2>Seduta total body di riserva</h2>
+    <p class="small">Se questa settimana non riesci a fare nessuna delle ${st.all.length} sedute di potenziamento (${esc(names.join(', '))}), una seduta sola le riassume: gambe, spinta, trazioni, tirata, catena posteriore, core e spalle, con gli esercizi, i carichi e le ripetizioni di questa settimana; 3 serie ai fondamentali e alle trazioni, 2 agli altri. Con più minuti si aggiungono i complementari.</p>
+    <p class="small muted">Prende il posto di «${esc(lbl)}». Le altre sedute restano in programma: se poi riesci a farne una, falla.</p>
+    <p class="small muted">Quanto vale: la forza si mantiene anche con una seduta a settimana, purché i carichi restino quelli; per conservare la massa muscolare, negli adulti più anziani, possono servirne due (Spiering et al. 2021). È una rete di sicurezza per le settimane difficili: se capita spesso, i progressi rallentano.</p>
+    <button class="btn" id="tbYes" style="margin-top:12px">Prepara la total body</button>
+    <button class="btn ghost" id="tbNo" style="margin-top:10px">Annulla</button>`);
+  $('#tbYes').onclick = () => closeModal(() => { setPick(idx, { tb: true }); sessMemo.clear(); planCache = null; if (after) after(); });
+  $('#tbNo').onclick = () => closeModal();
+}
 function renderHomeLunch() {
   const p = program();
   const here = posOfIdx(S.sessionIndex);
@@ -8231,6 +8369,24 @@ function renderHomeLunch() {
       ${pickOf(isToday ? S.sessionIndex : wStart + q) ? `<p class="small" style="margin-top:10px">Seduta scelta da te al posto di quella prevista.</p>` : ''}
       <button class="btn ghost" id="swapKind" style="margin-top:10px">${
         s.dayType === 'cardio' ? 'Cambia attrezzo o tipo di lavoro' : 'Cambia schema di mobilità'}</button>`;
+  // (9.27) seduta total body di riserva
+  const sIdx = (core || isToday) ? S.sessionIndex : wStart + q;
+  let tbHtml = '';
+  if (!core && !done) {
+    const W0 = weekOfIdx(S.sessionIndex), st = tbWeekState(W0);
+    const baseLbl = i => { const m = sessionMeta(i); return m.program.strengthDays[m.tmplIdx].label; };
+    if (s.isStrength && tbOfferable(sIdx)) {
+      tbHtml = s.totalBody
+        ? `<div class="notice" style="margin-top:12px"><b>Seduta di riserva</b> al posto di «${esc(baseLbl(sIdx))}»: un esercizio per schema dalle sedute di potenziamento della settimana (${esc(s.tbFrom.join(', '))}), con i loro carichi e le loro ripetizioni, meno serie. Le altre sedute restano in programma: se poi riesci a farne una, falla.
+             <button class="btn ghost" id="tbOff" style="margin-top:10px">Torna a «${esc(baseLbl(sIdx).split(' · ')[0])}»</button></div>`
+        : `<button class="btn ghost" id="tbOn" style="margin-top:10px">Questa settimana non riesco a fare il potenziamento: seduta total body di riserva</button>`;
+    } else if (!s.isStrength && st.done === 0 && st.target != null && !isMobilityWeek(W0)) {
+      const tq = posOfIdx(st.target);
+      tbHtml = st.picked != null
+        ? `<p class="small" style="margin-top:10px">Questa settimana la total body di riserva è al posto di «${esc(baseLbl(st.target))}» (${esc(WEEKDAYS[tq] || 'giorno ' + (tq + 1))}).</p><button class="btn ghost" id="tbGo">Apri la seduta di riserva</button>`
+        : `<button class="btn ghost" id="tbOn" style="margin-top:10px">Settimana senza potenziamento? Seduta total body di riserva</button>`;
+    }
+  }
   const tpl = todayPlan();
   const calToday = !tpl.rest && !tpl.stale && tpl.W === weekOfIdx(S.sessionIndex) && tpl.q === q;
   const notToday = !core && !isToday && !done
@@ -8273,12 +8429,12 @@ function renderHomeLunch() {
         </div>
         <p class="small muted" style="margin:6px 0 0">Durata stimata ${s.minutes} minuti, cambi fra gli esercizi compresi.${
           s.trimmed ? ' Seduta ridotta per stare nel tempo scelto: con più minuti tornano serie ed esercizi.'
-          : (s.isStrength ? ' Con più minuti si aggiungono supplementari, finale metabolico e sospensione alla sbarra.' : ' Con più minuti si aggiungono allungamenti e tenute.')}</p>
+          : (s.totalBody ? ' Con più minuti si aggiungono i complementari delle sedute della settimana.' : s.isStrength ? ' Con più minuti si aggiungono supplementari, finale metabolico e sospensione alla sbarra.' : ' Con più minuti si aggiungono allungamenti e tenute.')}</p>
         ${s.aeroExtra ? `<div class="notice" style="margin-top:8px">In più, <b>facoltativo</b>: finale aerobico di circa ${s.aeroExtra}′ oltre il tempo scelto, per avvicinare i 150 minuti aerobici della settimana. Se non hai tempo, chiudilo: la seduta resta completa.${(S.durPref || 45) < 50 ? ' Con 50 minuti il finale entra nel tempo, con meno esercizi complementari.' : ''}</div>` : ''}
       </div>`}
       <ul class="plan">${rows}</ul>
       <p class="small muted" style="margin-top:10px">Tocca un esercizio per aprire la scheda con esecuzione, muscoli coinvolti ed errori da evitare.</p>
-      ${swapHtml}
+      ${swapHtml}${tbHtml}
     </div>
 
     ${done ? '' : `<button class="btn ${(s.isStrength && !core) ? '' : 'teal'}" id="startBtn">${core ? 'Inizia il blocco core' : 'Inizia la sessione'}</button>
@@ -8330,6 +8486,15 @@ function renderHomeLunch() {
   bindHomeBanners(b.saved);
   bindKneeAsk(() => renderHome());
   if ($('#swapKind')) $('#swapKind').onclick = () => openSessionPicker(s);
+  // (9.27) riserva: sulla seduta di potenziamento mostrata, oppure sulla prima
+  // ancora da fare della settimana (la si apre per vederla e avviarla)
+  const tbShow = i => { const tq = posOfIdx(i); daySel = tq === here ? null : tq; renderHome(); window.scrollTo(0, 0); };
+  if ($('#tbOn')) $('#tbOn').onclick = () => {
+    const target = s.isStrength ? sIdx : tbWeekState(weekOfIdx(S.sessionIndex)).target;
+    openTbOffer(target, () => tbShow(target));
+  };
+  if ($('#tbGo')) $('#tbGo').onclick = () => tbShow(tbWeekState(weekOfIdx(S.sessionIndex)).target);
+  if ($('#tbOff')) $('#tbOff').onclick = () => { setPick(sIdx, null); sessMemo.clear(); renderHome(); };
 
   // una seduta di un altro giorno diventa prima quella di oggi (scambio)
   const commit = () => {
@@ -9657,7 +9822,7 @@ function endSession() {
     const sid = current ? current.started : 0;
     const hasFeel = Object.keys(feel).some(k => feel[k] !== null && feel[k] !== undefined);
     S.sessionLog.push({ ts: Date.now(), sid: sid, idx: s.idx,
-      label: s.label, kind: s.kind, minutes: mins,
+      label: s.label, kind: s.kind, minutes: mins, ...(s.totalBody ? { totalBody: true } : {}),
       est: s.minutes || estimateMinutes(s.items), budget: s.budget || null,     // (8) durata stimata
       ...(hasFeel ? { feel: Object.assign({ energy: null, sleep: null, knee: null, shoulder: null, groin: null }, feel) } : {}),
       ...(current && current.pre ? { pre: Object.assign({}, current.pre) } : {}),    // (9.19) dolore prima di iniziare
