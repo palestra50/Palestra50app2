@@ -213,6 +213,14 @@ Da *Oggi* (sotto il calendario), dalla pagina *Progressi* e dal riquadro *Il per
 
 Nel riepilogo di fine seduta, *Ho ancora tempo: aggiungi esercizi*. Si dichiara quanto tempo resta (5, 10 o 15 minuti) e l'app propone quattro esercizi sui **gruppi più indietro** rispetto al volume previsto per la settimana, con le serie che stanno davvero in quei minuti (tempo di preparazione compreso). Toccandone uno si torna nella seduta, che riprende da quell'esercizio e si chiude normalmente.
 
+### Dove si trova la seduta di riserva (9.28)
+
+L'utente non trovava la riserva: nella 9.27 c'era solo un pulsante in fondo ai dettagli dell'allenamento del giorno, e solo quando si poteva usare. Ora:
+- **Programma della settimana**: riga fissa «Total body di riserva» (lettera R), sotto le sedute e l'uscita della domenica, con lo stato (`tbStatus`): da scegliere («prende il posto di Forza A»), già scelta (con il giorno), non serve (perché nella settimana è già stata fatta una seduta di potenziamento, con il nome), settimana di sola mobilità. Nelle settimane prossime è un'anteprima, che non salva nessuna scelta (`tbPreviewSession`).
+- **Oggi**: pulsante «Settimana senza potenziamento? Total body di riserva» sotto il riquadro dell'allenamento del giorno, quando la riserva si può usare (o «Total body di riserva: scelta al posto di …»).
+- Il pulsante nei dettagli dell'allenamento del giorno resta.
+- Prova: `tests/t928a.mjs`.
+
 ### Seduta total body di riserva (9.27)
 
 Richiesta dell'utente: per ogni settimana una seduta extra da fare quando non si riesce a fare nessuna delle sedute di potenziamento previste.

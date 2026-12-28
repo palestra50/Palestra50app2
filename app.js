@@ -8080,6 +8080,10 @@ function renderHomePick() {
   const b = homeBanners();
   const mBody = morningTileBody(ms, true), lBody = lunchTileBody(ls, true);
   const tile = (id, kicker, cls, body) => dashTile('pick', id, kicker, cls, body);
+  // (9.28) riserva della settimana, quando si può usare
+  const tbs = (() => { try { return tbStatus(weekOfIdx(S.sessionIndex)); } catch (e) { return { state: 'none' }; } })();
+  const tbPickHtml = (tbs.state === 'open' || tbs.state === 'picked') && !(current && !current.finished)
+    ? `<button class="btn ghost" id="tbPick" style="margin:-4px 0 14px">${tbs.state === 'picked' ? 'Total body di riserva: ' + esc(tbs.text) : 'Settimana senza potenziamento? Total body di riserva'}</button>` : '';
 
   $('#view-home').innerHTML = `
     ${b.html}
@@ -8087,6 +8091,7 @@ function renderHomePick() {
     ${tile('morning', 'Mobilità breve · a casa', 'mobility', mBody)}
     ${mtbKneeAskHtml()}
     ${tile('lunch', 'Allenamento del giorno', ls.mtb ? 'cardio' : (ls.done || ls.skipped ? 'strength' : typeClass(ls.s)), lBody)}
+    ${tbPickHtml}
     ${tile('week', 'Programma della settimana', 'week', weekTileBody())}
     ${spartanTodayHtml(ls.done || ls.skipped ? todaySession(null) : ls.s)}`;
 
@@ -8107,6 +8112,10 @@ function renderHomePick() {
     }
     homeView = k; renderHome();
   });
+  if ($('#tbPick')) $('#tbPick').onclick = () => {
+    const show = i => { const tq = posOfIdx(i); daySel = tq === posOfIdx(S.sessionIndex) ? null : tq; dayFrom = 'pick'; homeSel = 'session'; homeView = 'lunch'; renderHome(); window.scrollTo(0, 0); };
+    if (tbs.state === 'picked') show(tbs.target); else openTbOffer(tbs.target, () => show(tbs.target));
+  };
   bindHomeBanners(b.saved);
   bindKneeAsk(() => renderHome());
   bindMtbKneeAsk(() => renderHome());
@@ -8163,6 +8172,16 @@ function renderHomeWeek() {
         <div class="small muted">domenica · ${ttPhase(sunW) === 'keep' ? 'Mantenimento in MTB' : 'Preparazione per Tuscany Trail'} · ${dn ? fmtMin(dn.minutes) + (rideMode(dn) === 'mtb' ? ' fatta' : ` fatta con ${MTB_MODES[rideMode(dn)].short}`) : sk ? 'segnata come «non la faccio»' : (pl.skip ? 'niente uscita (Spartan Race)' : fmtMin(pl.min) + ' · se non puoi uscire: spinning, cyclette, camminata in piano o tapis roulant')}</div></div>
       ${dn ? '<span class="wkbadge done">✓ svolta</span>' : sk ? '<span class="wkbadge done">saltata</span>' : isCal && weekdayIdx() === 6 ? '<span class="wkbadge">di oggi</span>' : isCal && weekdayIdx() === 5 ? '<span class="wkbadge alt">domani</span>' : '<span class="chev">›</span>'}</li>`;
   }
+  // (9.28) seduta total body di riserva: sempre in elenco, con il suo stato
+  const tbs = tbStatus(W);
+  if (tbs.state !== 'past' && tbs.state !== 'none') {
+    const tbMin = tbs.target != null ? (() => { try { return tbs.state === 'picked' ? sessionFor(tbs.target).minutes : tbPreviewSession(tbs.target).minutes; } catch (e) { return null; } })() : null;
+    week += `<li class="wk next extra${tbs.state === 'open' || tbs.state === 'picked' ? '' : ' muted'}" data-tb="1">
+      <span class="wknum strength">R</span>
+      <div class="nm"><b>Total body di riserva</b>
+        <div class="small muted">${esc(tbs.text)}${tbMin ? ` · ${tbMin} min` : ''}</div></div>
+      <span class="chev">›</span></li>`;
+  }
   const coreS = sessionFor(S.sessionIndex, 'core');
   week += `<li class="wk next extra" data-core="1">
       <span class="wknum core">+</span>
@@ -8188,7 +8207,7 @@ function renderHomeWeek() {
       </div>
       <ul class="week">${week}</ul>
       ${(() => { try { const a = aeroForecastText(W); return `<div class="${a.tot >= AERO_TARGET || a.f.protectedWeek ? 'notice' : 'warnbox'}" style="margin-top:10px"><b>Minuti aerobici: ${a.f.done.eq} su ${AERO_TARGET}</b><br><span class="small">${esc(a.text)}</span>${aeroBreakdownHtml(W)}</div>`; } catch (e) { return ''; } })()}
-      <p class="small muted" style="margin-top:10px">Le sedute corrispondono ai giorni da lunedì a sabato. Tocca una seduta per aprirla (quelle svolte mostrano risultati e valutazioni); «Seleziona» la rende la prossima da fare e quella prevista prende il suo posto. La mobilità è prevista per ultima, ma puoi farla in qualunque giorno.</p>
+      <p class="small muted" style="margin-top:10px">Le sedute corrispondono ai giorni da lunedì a sabato. Tocca una seduta per aprirla (quelle svolte mostrano risultati e valutazioni); «Seleziona» la rende la prossima da fare e quella prevista prende il suo posto. La mobilità è prevista per ultima, ma puoi farla in qualunque giorno. «Total body di riserva» è la seduta unica per le settimane in cui non riesci a fare nessuna seduta di potenziamento.</p>
     </div>
     <button class="btn ghost backbottom" id="homeBack2">‹ Torna a Oggi</button>`;
   const openDay = q => {
@@ -8223,6 +8242,13 @@ function renderHomeWeek() {
     }
     openDay(q);
   });
+  if ($('[data-tb]')) $('[data-tb]').onclick = () => {
+    const show = i => { const tq = posOfIdx(i); daySel = tq === posOfIdx(S.sessionIndex) ? null : tq; dayFrom = 'week'; homeSel = 'session'; homeView = 'lunch'; renderHome(); window.scrollTo(0, 0); };
+    if (tbs.state === 'open') openTbOffer(tbs.target, () => show(tbs.target));
+    else if (tbs.state === 'picked') show(tbs.target);
+    else if (tbs.target != null) openSessionPreview(tbs.target, tbPreviewSession(tbs.target));
+    else showToast(`<div><b>Total body di riserva</b><br><span class="small">${esc(tbs.text)}</span></div>`);
+  };
   $('[data-core]').onclick = () => { daySel = null; dayFrom = 'week'; homeSel = 'core'; homeView = 'lunch'; planCache = null; renderHome(); window.scrollTo(0, 0); };
   $('[data-free]').onclick = () => {
     if (current && !current.finished) {
@@ -8320,6 +8346,32 @@ function renderHomeResult() {
 
 /* Allenamento del giorno: la seduta di oggi, o quella toccata nel programma
    della settimana. */
+/* (9.28) stato della riserva per una settimana, con il motivo quando non
+   serve o non si può scegliere: compare sempre nel programma della settimana */
+function tbStatus(W) {
+  const wCur = weekOfIdx(S.sessionIndex);
+  const lbl = i => { const m = sessionMeta(i); return m.program.strengthDays[m.tmplIdx].label.split(' · ')[0]; };
+  if (isMobilityWeek(W)) return { state: 'mobility', text: 'settimana di sola mobilità: non serve' };
+  const st = tbWeekState(W);
+  if (!st.all.length) return { state: 'none', text: 'nessuna seduta di potenziamento in questa settimana' };
+  if (W > wCur) return { state: 'future', target: st.all[0], text: 'anteprima · se ti servirà, la scegli quando arriva la settimana' };
+  if (W < wCur) return { state: 'past', text: '' };
+  if (st.done) {
+    const lg = programWeekLogs(W).filter(x => !isSkipped(x) && (x.kind === 'strength' || x.totalBody)).pop();
+    return { state: 'done', target: st.all[0], text: lg && lg.totalBody ? 'fatta questa settimana' : `non serve: questa settimana hai già fatto ${lg ? sessLabel(lg).split(' · ')[0] : 'una seduta di potenziamento'}` };
+  }
+  if (st.picked != null) return { state: 'picked', target: st.picked, text: `scelta al posto di «${lbl(st.picked)}» (${WEEKDAYS[posOfIdx(st.picked)] || ''})` };
+  if (st.target == null) return { state: 'none', text: 'le sedute di potenziamento di questa settimana sono già passate' };
+  return { state: 'open', target: st.target, text: `se questa settimana non riesci a fare il potenziamento · prende il posto di «${lbl(st.target)}»` };
+}
+/* anteprima della riserva di una settimana (senza salvare la scelta) */
+function tbPreviewSession(idx) {
+  S.sessPick = S.sessPick || {};
+  const had = Object.prototype.hasOwnProperty.call(S.sessPick, idx), old = S.sessPick[idx];
+  S.sessPick[idx] = { tb: true }; sessMemo.clear();
+  let s; try { s = sessionFor(idx); } finally { if (had) S.sessPick[idx] = old; else delete S.sessPick[idx]; sessMemo.clear(); }
+  return s;
+}
 /* (9.27) proposta della seduta total body di riserva */
 function openTbOffer(idx, after) {
   const W = weekOfIdx(idx), st = tbWeekState(W);
@@ -9310,8 +9362,8 @@ function setRowsHtml(pos) {
    esercizio. Tocca la riga per la scheda, «Vai» per passarci (come scorrere:
    non registra nulla e il timer continua). */
 /* (8.24) Anteprima di una seduta di un'altra settimana: esercizi e dosi. */
-function openSessionPreview(idx) {
-  const s = sessionFor(idx), m = sessionMeta(idx);
+function openSessionPreview(idx, given) {
+  const s = given || sessionFor(idx), m = sessionMeta(idx);
   const rows = s.items.map(it => { const ex = exById(it.exId); if (!ex) return '';
     return `<li><div class="fig">${figureFor(ex, 1, { ground: false })}</div><div class="nm"><b>${esc(ex.name)}</b><span class="small muted">${doseText(it)}${it.note ? ' · ' + esc(it.note) : ''}</span></div></li>`; }).join('');
   openModal(`<h2>${esc(s.label)}</h2>
