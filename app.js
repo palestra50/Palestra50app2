@@ -1235,6 +1235,11 @@ function loadWhy(ex, it, sg) {
     return { kind: 'conv', short: `${moreReps ? 'più' : 'meno'} ripetizioni, carico più ${lower ? 'basso' : 'alto'}`,
       text: `<b>${lower ? 'Carico più basso' : 'Carico più alto'} dell'ultima volta</b>: oggi ${it.reps} ripetizioni${g ? ` (${esc(g.label.toLowerCase())})` : ''} invece di ${t}, quindi ${kgT(v)} kg invece di ${kgT(lastV)} kg, ricalcolati dal massimale stimato.${lower ? ' Non è un passo indietro.' : ''}` };
   }
+  if (sg && sg.calibrated && higher) {
+    const c = sg.calibrated, rt = hasNum(c.ref.repsTarget) ? +c.ref.repsTarget : t;
+    return { kind: 'cal', short: 'l\'ultima volta il carico era leggero',
+      text: `<b>Carico più alto dell'ultima volta</b>: l'ultima volta ${esc(lastSetsText(c.ref))} con ${rt} ripetizioni previste, cioè ben oltre l'obiettivo e con margine. Oggi ${kgT(v)} kg invece di ${kgT(lastV)} kg, ricalcolati dal massimale stimato${c.capped ? ', con il tetto del 10% per singolo incremento' : ''}.` };
+  }
   if (sg && sg.heldForDeload) return { kind: 'deload', short: 'scarico: carico fermo',
     text: '<b>Settimana di scarico</b>: il carico resta fermo anche se avresti guadagnato l\'aumento; scatta la settimana prossima.' };
   return null;
@@ -1356,6 +1361,60 @@ function topReason(ex, it) {
     : `per ${g ? g.label.toLowerCase() : 'questo obiettivo'} le ripetizioni restano nella fascia dell'obiettivo: ripetizioni in più cambierebbero il tipo di lavoro`;
   return `${head}: ${what}. Se resta facile, passa a una variante più impegnativa con «Cambia esercizio».`;
 }
+/* (9.32) le valutazioni salvate prima della 9.31 dicono «… proposto per le
+   ripetizioni di oggi»: lette giorni dopo sembrano parlare della seduta di
+   oggi. Si mostrano con la forma nuova, senza toccare il registro. */
+const rateTextOf = l => String((l && l.rateText) || '').replace('proposto per le ripetizioni di oggi', 'proposto per quelle ripetizioni');
+/* (9.31) TARATURA DEL CARICO TROPPO LEGGERO
+   Segnalazione dell'utente (chest press, 29/12/2026): il 14/12 erano previste
+   6 ripetizioni di forza e ne ha fatte 8 in ogni serie a 75 kg, con 2 ancora
+   in riserva; oggi ne sono previste 5 e l'app riproponeva 75 kg («Mantieni il
+   carico») perché la regola 2-for-2 chiede due sedute sopra l'obiettivo e
+   perché con 5 contro 6 ripetizioni il ricalcolo non scattava (scarto minimo
+   2). Ma 8 ripetizioni con 2 di riserva dicono che 75 kg sono un carico da
+   circa 10 ripetizioni: per 5 con 2 di riserva servono circa 81 kg.
+   Quando l'ultima seduta valida (fuori scarico, senza dolore, non segnata
+   «troppo difficile») ha superato l'obiettivo di almeno 2 ripetizioni in OGNI
+   serie, con la riserva prevista o più (o, senza riserva annotata, di almeno
+   3), il carico si ricalcola dal massimale stimato come quando cambiano le
+   ripetizioni, con il tetto del 10% per singolo incremento. È la stessa
+   lettura che la valutazione dava già («il carico proposto era troppo
+   leggero», 9.16). Soglie e tetto: regola operativa dell'app (incrementi
+   2-10%: manualistica NSCA, non verificabile su fonte aperta). */
+function calibratedLoad(ex, it, deloadNow) {
+  if (deloadNow || !it || !ex || ex.load !== 'weight' || isAssist(ex) || !isFinite(it.reps) || it.reps <= 0 || it.ceilReps) return null;
+  if ((it.goalKey || it.goal) === 'power') return null;
+  const ref = lastRealEntry(ex.id);
+  if (!ref || ref.feedback === 'down' || ref.pain) return null;
+  const refT = hasNum(ref.repsTarget) ? +ref.repsTarget : null;
+  if (!refT) return null;
+  const rows = (setRows(ref) || [{ reps: isFinite(ref.repsDone) ? ref.repsDone : ref.reps, load: ref.load, rir: ref.rir }])
+    .filter(r => hasNum(r.reps) && numLoad(hasNum(numLoad(r.load)) ? r.load : ref.load) > 0);
+  if (!rows.length) return null;
+  const has = v => v !== null && v !== undefined && v !== '' && isFinite(v);
+  const lastRow = rows[rows.length - 1];
+  const rir = has(lastRow.rir) ? +lastRow.rir : (has(ref.rir) ? +ref.rir : null);
+  const goalRir = rirOfGoal(ref.goal);
+  const minReps = Math.min(...rows.map(r => +r.reps));
+  const ok = minReps >= refT + 2 && (rir !== null ? rir >= goalRir - 0.5 : minReps >= refT + 3);
+  if (!ok) return null;
+  const e = e1rmWithRir(ref);
+  if (!e) return null;
+  const rirT = rirOfGoal(it.goal || it.goalKey);
+  const target = e.v / (1 + Math.min(25, it.reps + rirT) / 30);
+  const scale = rackOf(ex);
+  const base = scale ? snapLoad(ex, numLoad(ref.load), 0) : numLoad(ref.load);
+  // sempre per difetto: la stima viene da una sola seduta
+  let v = scale ? snapLoad(ex, target, -1) : Math.floor(target * 2) / 2;
+  const cap = scale ? snapLoad(ex, base * (1 + SAFE_STEP), -1) : Math.floor(base * (1 + SAFE_STEP) * 2) / 2;
+  const capped = v > cap && cap > base;
+  if (capped) v = cap;
+  if (!(v > base)) return null;
+  const kg = x => String(Math.round(x * 10) / 10).replace('.', ',');
+  const rirTxt = String(Math.round(rirT * 2) / 2).replace('.', ',');
+  const reason = `Ultima seduta ${lastSetsText(ref)}${rir !== null ? ` con ${kg(rir)} ${rir === 1 ? 'ripetizione' : 'ripetizioni'} di riserva` : ''}: ${minReps === Math.max(...rows.map(r => +r.reps)) ? minReps : 'almeno ' + minReps} ripetizioni in ogni serie contro le ${refT} previste, quindi il carico era leggero. Per ${it.reps} ripetizioni con circa ${rirTxt} di riserva servono circa ${kg(target)} kg → ${kg(v)} kg, ${capped ? 'fermato al +10% per singolo incremento' : 'arrotondato per difetto'}. È una stima: se la prima serie ti lascia più margine, sali di uno scalino; se non arrivi a ${it.reps}, scendi.`;
+  return { val: v, target, ref, rirT, reason, base, capped };
+}
 function suggestLoadCore(ex, deloadNow, it) {
   const last = lastEntry(ex.id);
   if (!last) return null;
@@ -1364,6 +1423,13 @@ function suggestLoadCore(ex, deloadNow, it) {
   if (conv) {
     const v = conv.val;
     return { last: conv.ref, twoForTwo: false, heldForDeload: false, converted: conv, reason: conv.reason,
+             value: String(v % 1 === 0 ? v : v.toFixed(1)), scale: rackOf(ex) };
+  }
+  // (9.31) obiettivo ampiamente superato con margine: carico ritarato
+  const cal = calibratedLoad(ex, it, deloadNow);
+  if (cal) {
+    const v = cal.val;
+    return { last: cal.ref, twoForTwo: false, heldForDeload: false, calibrated: cal, reason: cal.reason,
              value: String(v % 1 === 0 ? v : v.toFixed(1)), scale: rackOf(ex) };
   }
   const recent = lastEntries(ex.id, 2);
@@ -1466,7 +1532,7 @@ function suggestLoadCore(ex, deloadNow, it) {
   } else {
     info.reason = recent.length < 2
       ? 'Serve una seconda seduta sopra l\'obiettivo prima di procedere.'
-      : `Mantieni ${isAssist(ex) ? 'questa assistenza' : 'il carico'}: l'obiettivo non è stato superato di 2 ripetizioni per due sedute.`;
+      : `${setRows(last) ? `Ultima seduta ${lastSetsText(last)}${hasNum(last.repsTarget) ? ` (previste ${last.repsTarget})` : ''}. ` : ''}Mantieni ${isAssist(ex) ? 'questa assistenza' : 'il carico'}: per salire l'obiettivo va superato di 2 ripetizioni nell'ultima serie per due sedute di fila${recent.some(beatTarget) ? ' (finora una)' : ''}.`;
   }
   return Object.assign(info, { value: String(val % 1 === 0 ? val : val.toFixed(1)), scale });
 }
@@ -1953,7 +2019,7 @@ function rateLog(cur, prev, deload) {
       return { stars: 3, warn: 'salto',
         text: isAssist(ex)
           ? `Assistenza ridotta del ${Math.round(jump * 100)}% in una volta: oltre la fascia del 2-10% consigliata per singolo passo.`
-          : `Carico aumentato del ${Math.round(jump * 100)}%${goalShift || targetShift ? ' rispetto a quello proposto per le ripetizioni di oggi' : ''}: oltre la fascia del 2-10% consigliata per singolo incremento.`,
+          : `Carico aumentato del ${Math.round(jump * 100)}%${goalShift || targetShift ? ' rispetto a quello proposto per quelle ripetizioni' : ''}: oltre la fascia del 2-10% consigliata per singolo incremento.`,
         advice: isAssist(ex)
           ? 'Togli l\'aiuto un pacco alla volta: scendere troppo in fretta fa perdere le ultime ripetizioni pulite.'
           : 'Resta su questo carico almeno una seduta e verifica che la tecnica regga: la progressione lenta è quella che dura.' };
@@ -8944,7 +9010,7 @@ function renderSessionCore() {
   let jump = '';
   if (sug && sug.last) {
     // (7S 1) con ripetizioni diverse il riferimento è il carico ricalcolato
-    const prevV = sug.converted ? numLoad(sug.value) : logValue(sug.last);
+    const prevV = (sug.converted || sug.calibrated) ? numLoad(sug.value) : logValue(sug.last);
     const nowV = logValue({ exId: it.exId, load: c.loads[c.pos] });
     if (prevV && nowV !== null) {
       const d = isAssist(ex) ? (prevV - nowV) / prevV : (nowV - prevV) / prevV;
@@ -8952,7 +9018,7 @@ function renderSessionCore() {
       if (d > SAFE_STEP && Math.abs(nowV - prevV) > minStepFor(ex, prevV) + 0.001) {
         jump = isAssist(ex)
           ? `<div class="warnbox">Stai togliendo il ${Math.round(d * 100)}% dell'assistenza rispetto alla volta scorsa. Meglio un pacco pesi alla volta: le linee guida indicano passi del 2-10%, e qui il rischio è perdere le ultime ripetizioni pulite.</div>`
-          : `<div class="warnbox">Stai salendo del ${Math.round(d * 100)}% rispetto ${sug.converted ? 'al carico stimato per le ripetizioni di oggi' : 'alla volta scorsa'}. Le linee guida suggeriscono incrementi del 2-10% per volta: valuta un passo più piccolo, soprattutto se la tecnica peggiora nelle ultime ripetizioni.</div>`;
+          : `<div class="warnbox">Stai salendo del ${Math.round(d * 100)}% rispetto ${sug.converted || sug.calibrated ? 'al carico stimato per le ripetizioni di oggi' : 'alla volta scorsa'}. Le linee guida suggeriscono incrementi del 2-10% per volta: valuta un passo più piccolo, soprattutto se la tecnica peggiora nelle ultime ripetizioni.</div>`;
       }
     }
   }
@@ -10378,14 +10444,20 @@ function openSheet(ex, it, ctx) {
       const sug = suggestLoad(ex, it), last = sug && sug.last;
       if (!last) return `<div class="notice" style="margin-top:10px">Nessuna registrazione precedente per questo esercizio: parti prudente e annota ${loadWord(ex)} e ripetizioni.</div>`;
       const det = [];
-      if (isFinite(last.repsDone)) det.push(`${last.sets}×${last.repsDone} rip`);
-      if (isFinite(last.rir) && last.rir !== null) det.push(`RIR ${last.rir}`);
+      // (9.32) serie per serie («6 · 6 · 8 rip.»): con sets × ripetizioni dell'ultima
+      // serie usciva «3×8» anche quando le prime due erano da 6
+      const rwsL = setRows(last);
+      if (rwsL && rwsL.some(r => hasNum(r.reps))) {
+        const sameR = rwsL.every(r => r.reps === rwsL[0].reps);
+        det.push(sameR ? `${rwsL.length}×${rwsL[0].reps} rip` : rwsL.map(r => r.reps).join(' · ') + ' rip');
+      } else if (isFinite(last.repsDone)) det.push(`${last.sets}×${last.repsDone} rip`);
+      if (isFinite(last.rir) && last.rir !== null) det.push(`RIR ${last.rir}${rwsL && rwsL.length > 1 ? ' nell\'ultima serie' : ''}`);
       const em = e1rm(last);
       if (em) det.push(`max stimato ${em.toFixed(1)} kg`);
       return `<div class="notice" style="margin-top:10px">
-        <b>Ultima volta</b> (${new Date(last.ts).toLocaleDateString('it-IT')}): ${esc(last.load || '—')}${det.length ? ' · ' + det.join(' · ') : ''} ${arrow(last.feedback)} ${starsHtml(last.stars)}
-        ${last.rateText ? `<div class="small">${esc(last.rateText)}</div>` : ''}
-        ${sug.value ? `<div style="margin-top:6px"><b>${isAssist(ex) ? 'Assistenza suggerita oggi' : 'Suggerito oggi'}:</b> ${esc(sug.value)}</div>` : ''}
+        <b>Ultima volta</b> (${new Date(last.ts).toLocaleDateString('it-IT')}): ${esc(String(last.load || '—').replace('.', ','))}${ex.load === 'weight' && numLoad(last.load) !== null ? ' kg' : ''}${det.length ? ' · ' + det.join(' · ') : ''} ${arrow(last.feedback)} ${starsHtml(last.stars)}
+        ${last.rateText ? `<div class="small">${esc(rateTextOf(last))}</div>` : ''}
+        ${sug.value ? `<div style="margin-top:6px"><b>${isAssist(ex) ? 'Assistenza suggerita oggi' : 'Suggerito oggi'}:</b> ${esc(String(sug.value).replace('.', ','))}${ex.load === 'weight' && numLoad(sug.value) !== null ? ' kg' : ''}</div>` : ''}
         ${sug.reason ? `<div class="small">${esc(sug.reason)}</div>` : ''}
       </div>`;
     })()}
@@ -10645,7 +10717,7 @@ function sessionRowsHtml(logs) {
         <div class="small muted">${Array.isArray(l.setLog) && l.setLog.length
           ? l.setLog.map(r => `${r.hold ? r.hold + 's' : r.reps + (numLoad(r.load) === null ? ' rip' : '')}${r.load && (numLoad(r.load) !== null || r.load !== l.load) ? (numLoad(r.load) !== null ? '×' + String(r.load).replace('.', ',') + (exById(l.exId) && exById(l.exId).load === 'weight' ? ' kg' : '') : ' · ' + String(r.load)) : ''}${hasNum(r.rir) ? ` (${r.rir}${l.rirUnit === 's' ? 's' : ''})` : ''}`).join(' · ')
           : `${l.sets}×${l.hold ? l.hold + 's' : (l.repsDone || l.reps)}${l.rirUnit === 's' && hasNum(l.rir) ? ' · ' + l.rir + 's di margine' : (hasNum(l.rir) ? ' · RIR ' + l.rir : '')}`}</div>
-        ${l.rateText ? `<div class="small muted">${starsHtml(l.stars)} ${esc(l.rateText)}</div>` : ''}</div>
+        ${l.rateText ? `<div class="small muted">${starsHtml(l.stars)} ${esc(rateTextOf(l))}</div>` : ''}</div>
       <div class="val">${esc(l.load || '—')} ${arrow(l.feedback)}</div>
       ${l.manual ? `<button class="mini-skip" data-dellog="${S.logs.indexOf(l)}" aria-label="Elimina la registrazione aggiunta a mano">✕</button>` : ''}</li>`).join('');
 }
@@ -11289,7 +11361,7 @@ function openWeekReport(weekAbs) {
         <div class="small muted">${esc(l.load || '—')} · ${esc(l.rateText || '')}</div></div>
       ${starsHtml(l.stars)}</div>`).join('');
 
-  const cautions = r.warns.map(l => `<li><b>${esc(l.name)}</b> — ${esc(l.rateText)}${l.advice ? ' ' + esc(l.advice) : ''}</li>`).join('');
+  const cautions = r.warns.map(l => `<li><b>${esc(l.name)}</b> — ${esc(rateTextOf(l))}${l.advice ? ' ' + esc(l.advice) : ''}</li>`).join('');
   const fatigue = r.hard.length >= 3
     ? `<li>${r.hard.length} esercizi segnati come più difficili del previsto: se si ripete la prossima settimana, tieni i carichi fermi e controlla sonno e recupero.</li>` : '';
 
@@ -11390,7 +11462,7 @@ function detailFor(exId, logs) {
     extra.push(l.setup === 'gym' ? 'palestra' : 'casa');
     return `<li><div class="nm" style="flex:1"><b>${esc(l.load || '—')}</b>
       <div class="small muted">${new Date(l.ts).toLocaleDateString('it-IT')} · ${extra.join(' · ')}</div>
-      ${l.rateText ? `<div class="small muted">${esc(l.rateText)}</div>` : ''}</div>
+      ${l.rateText ? `<div class="small muted">${esc(rateTextOf(l))}</div>` : ''}</div>
       <div class="val">${arrow(l.feedback)}<br>${starsHtml(l.stars)}</div></li>`;
   }).join('');
   openModal(`<h2>${esc(ex.name)}</h2>

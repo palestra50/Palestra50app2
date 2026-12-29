@@ -17,7 +17,7 @@
    scheda aperta: niente più pulsante «Aggiornamento pronto», e nessun
    aggiornamento irrompe a metà seduta.
    ========================================================================== */
-const CACHE = 'palestra50-v131';
+const CACHE = 'palestra50-v133';
 
 const SHELL = [
   './', './index.html', './styles.css', './app.js',

@@ -213,6 +213,25 @@ Da *Oggi* (sotto il calendario), dalla pagina *Progressi* e dal riquadro *Il per
 
 Nel riepilogo di fine seduta, *Ho ancora tempo: aggiungi esercizi*. Si dichiara quanto tempo resta (5, 10 o 15 minuti) e l'app propone quattro esercizi sui **gruppi più indietro** rispetto al volume previsto per la settimana, con le serie che stanno davvero in quei minuti (tempo di preparazione compreso). Toccandone uno si torna nella seduta, che riprende da quell'esercizio e si chiude normalmente.
 
+### Chest press: verifica sul backup del 28/12 e «Ultima volta» serie per serie (9.32)
+
+Con il backup reale la seduta del 14/12 è **6 · 6 · 8 ripetizioni a 75 kg** (previste 6; riserva 1, 2, 2), non 3×8 come diceva la scheda. La 9.31 era stata scritta leggendo quella riga.
+- Il carico di oggi (75 kg per 2×5 con 2 di riserva) è coerente: la prima serie, 6 ripetizioni con 1 di riserva, dice che 75 kg sono un carico da circa 7 ripetizioni, come 5 con 2 di riserva. La taratura della 9.31 non scatta (solo l'ultima serie è oltre l'obiettivo) e resta valida per i casi in cui tutte le serie lo superano.
+- **Correzione della scheda dell'esercizio**: «Ultima volta» mostra le ripetizioni serie per serie («6 · 6 · 8 rip»), la riserva come «nell'ultima serie», e i chili con l'unità («75 kg», «Suggerito oggi: 75 kg»). Prima usciva «sets × ripetizioni dell'ultima serie» = «3×8».
+- «Mantieni il carico» ora riporta l'ultima seduta serie per serie con le ripetizioni previste, e spiega la regola com'è davvero applicata: 2 ripetizioni oltre l'obiettivo nell'ultima serie per due sedute di fila («finora una»).
+- Le valutazioni salvate prima della 9.31 con «… per le ripetizioni di oggi» si leggono «… per quelle ripetizioni» (`rateTextOf`, solo a schermo, registro intatto).
+- Verifica sul backup del 28/12 (539 registrazioni): nessuna anomalia nei dati, 216 sedute costruite nei tre ambienti senza sforare il tempo, tutte le pagine senza errori.
+
+### Carico ritarato quando l'ultima seduta era troppo leggera (9.31)
+
+Segnalazione dell'utente (chest press alla macchina, 29/12/2026): il 14/12 erano previste 6 ripetizioni di forza e ne ha fatte 3×8 a 75 kg con 2 di riserva; oggi 2×5 e l'app riproponeva 75 kg («Mantieni il carico: l'obiettivo non è stato superato di 2 ripetizioni per due sedute»).
+- **Causa**: con 5 ripetizioni contro 6 il ricalcolo dal massimale stimato (`convertedLoad`) non scatta (serve uno scarto di almeno 2), e la regola 2-for-2 chiede due sedute sopra l'obiettivo. Ma 8 ripetizioni con 2 di riserva dicono che 75 kg sono un carico da circa 10 ripetizioni: per 5 con 2 di riserva servono circa 81 kg.
+- **Correzione** (`calibratedLoad`): quando l'ultima seduta valida (fuori scarico, senza dolore, non «troppo difficile») ha superato l'obiettivo di almeno 2 ripetizioni in ogni serie con la riserva prevista dall'obiettivo (o, senza riserva annotata, di almeno 3), il carico si ricalcola dal massimale stimato (Epley con le ripetizioni in riserva, come `convertedLoad`), sempre per difetto e con il tetto del +10% per singolo incremento. Mai in scarico, mai per l'esplosività, mai sugli esercizi assistiti. Il motivo compare nel riquadro in evidenza («Carico più alto dell'ultima volta…»). Nel caso segnalato: 80 kg.
+- È la stessa lettura che la valutazione dava già (9.16: «il carico proposto era troppo leggero»). Soglie e tetto: regola operativa dell'app; la regola 2-for-2 resta invariata in tutti gli altri casi.
+- Testo della valutazione mostrato in «Ultima volta»: «rispetto a quello proposto per quelle ripetizioni» invece di «… di oggi», che si riferiva alla seduta passata.
+- Sul backup del 22/11 nessun altro esercizio cambia carico nelle tre settimane successive.
+- Prova: `tests/t931a.mjs`.
+
 ### Mobilità breve: cambio esercizio con la stessa dose per lato (9.30)
 
 Difetto trovato dalla prova `t91a` (presente già nella 9.28): nella mobilità breve, sostituendo un allungamento che si fa con i due lati insieme (per esempio adduttori a farfalla, 2×30″) con uno a un lato per volta, la seduta già piena non ci stava più e `applyExercise` riduceva per primo proprio l'esercizio scelto: 1 tenuta per lato invece di 2, cioè 30″ per muscolo invece di 60″ (Garber et al. 2011: circa 60″ in totale per esercizio).
