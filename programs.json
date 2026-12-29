@@ -280,6 +280,26 @@
    "rest": 45,
    "rpe": "lanci alla massima velocità, ogni ripetizione fresca",
    "source": "ACSM 2026 (Position Stand): la potenza migliora con carichi moderati, volume basso-moderato (al massimo 24 ripetizioni × serie) e fase concentrica alla massima velocità volontaria. 3×8 (4 lanci per lato) e recupero di 45 s in superserie: regola operativa dell'app"
+  },
+  "handstand": {
+   "label": "Verticale",
+   "sets": 3,
+   "repsLow": 1,
+   "repsHigh": 1,
+   "rest": 90,
+   "hold": 20,
+   "rpe": "lavoro tecnico, mai a fatica; spalla e polsi al massimo 2 su 10",
+   "source": "Hänninen et al. 2025, Science of Gymnastics Journal 17(2):259-271 (adulti non ginnasti di 18-60 anni già capaci della verticale al muro: 2 sedute a settimana per 12 settimane, equilibrio senza muro da 1,9 a 6,5 secondi in media). Gatti 2022, Orthopaedic Practice 34(3):157-161 (spalle vicine a 180° di flessione; progressione graduale). Tappe, durate e soglie: regola operativa dell'app"
+  },
+  "handstandBail": {
+   "label": "Verticale · uscita",
+   "sets": 2,
+   "repsLow": 3,
+   "repsHigh": 3,
+   "rest": 60,
+   "hold": 0,
+   "rpe": "calcio basso, uscita controllata",
+   "source": "Gatti 2022, Orthopaedic Practice 34(3):157-161: prima della verticale libera serve una base sufficiente. Saper uscire ruotando di lato prima di provare senza muro: regola operativa dell'app"
   }
  },
  "programs": [

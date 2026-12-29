@@ -213,6 +213,31 @@ Da *Oggi* (sotto il calendario), dalla pagina *Progressi* e dal riquadro *Il per
 
 Nel riepilogo di fine seduta, *Ho ancora tempo: aggiungi esercizi*. Si dichiara quanto tempo resta (5, 10 o 15 minuti) e l'app propone quattro esercizi sui **gruppi più indietro** rispetto al volume previsto per la settimana, con le serie che stanno davvero in quei minuti (tempo di preparazione compreso). Toccandone uno si torna nella seduta, che riprende da quell'esercizio e si chiude normalmente.
 
+### Mobilità breve: cambio esercizio con la stessa dose per lato (9.30)
+
+Difetto trovato dalla prova `t91a` (presente già nella 9.28): nella mobilità breve, sostituendo un allungamento che si fa con i due lati insieme (per esempio adduttori a farfalla, 2×30″) con uno a un lato per volta, la seduta già piena non ci stava più e `applyExercise` riduceva per primo proprio l'esercizio scelto: 1 tenuta per lato invece di 2, cioè 30″ per muscolo invece di 60″ (Garber et al. 2011: circa 60″ in totale per esercizio).
+- Ora, per rientrare nel tempo, si toglie prima il tempo in più agli altri esercizi ancora da fare: tenute oltre i 30″, poi tenute oltre le 2 per muscolo, poi un giro e qualche ripetizione dei movimenti dinamici (fino a 6), poi, se la seduta non è cominciata, un movimento dinamico (ne restano almeno due). Solo se non basta si riduce l'esercizio scelto, e per ultimo si scende sotto le 2 tenute negli altri.
+- Eccezione dichiarata: nella mobilità breve da 10′ già piena, un allungamento previsto con una sola tenuta da 45″ sostituito da uno a un lato per volta scende a 30″ per lato; mantenere i 45″ vorrebbe dire sforare i 10′ o togliere a un altro muscolo.
+- `tests/t91a.mjs`: tutto passa (aggiornato anche il conteggio degli esercizi di riserva, 16 dalla 9.29).
+
+### Verticale (handstand): obiettivo facoltativo (9.29)
+
+Valutazione del 29/12/2026, accettata dall'utente: non ora, perché la verticale è la posizione più impegnativa per una spalla con conflitto e fino al 30/05/2027 il tempo va a trazioni, muscle-up, Spartan e Tuscany Trail. Fonti aperte una per una:
+- Gatti 2022, *A Primer on the Handstand*, Orthopaedic Practice 34(3):157-161 (commento narrativo): spalle «at or near 180° of flexion»; mobilità insufficiente → compensi con estensione della colonna; progressione graduale, niente verticale libera senza base.
+- Angioi et al. 2026, Scientific Reports 16:22766 (10 atleti, esplorativo, trasversale): chi ha dolore alla spalla tiene il braccio più flesso, condizione legata a carichi articolari maggiori; nessuna conclusione causale.
+- Hänninen et al. 2025, Science of Gymnastics Journal 17(2):259-271: 41 adulti non ginnasti di 18-60 anni (in maggioranza donne) già capaci della verticale al muro, 2 sedute di circa 45′ a settimana per 12 settimane: equilibrio senza muro da 1,94 a 6,46 s in media; i più forti nei piegamenti progrediscono di più (r = 0,54).
+- Survey su 321 adulti praticanti (J Funct Morphol Kinesiol 2025, 10(4):372, questionario non validato): dolore cronico al polso nel 56,7%, 41,4% sopra i 46 anni (solo 29 persone).
+- Jasien et al. 2015, PLOS ONE 10(12):e0144505: a testa in giù la pressione oculare sale entro un minuto e torna ai valori di base entro 2 minuti; rilevante solo con glaucoma o malattie della retina.
+
+**Come funziona** (`HS`, `hsGates`, `hsStage`, `hsBlock`, `hsPrepItems`):
+- **Preparazione, da subito**: nella seduta di mobilità, dopo il riscaldamento, «Preparazione dei polsi in quadrupedia» (`s_wristprep`) e «Braccia sopra la testa con la schiena al muro» (`s_wallflex`, che è anche il test); il plank è già nel core. Nessuna verticale.
+- **Condizioni per iniziare** (regola operativa dell'app): dal 31/05/2027 (giorno dopo la data delle trazioni); «evita gli esercizi dolorosi per la spalla» tolta, d'accordo con il fisioterapista (e nessuna precauzione da dolore forte); spalla al massimo 2 su 10 nelle ultime 6 settimane (dolore segnato e fine seduta); test delle braccia al muro superato da non più di 8 settimane (`S.hsTests`, mai cancellati; si registra dal riquadro in Progressi).
+- **Poi**, all'inizio di Forza B e Forza C (palestra e casa; non in viaggio), senza sedute in più: verticale al muro con la pancia verso il muro (`g_hswall`) fino a 60″, con tenute che crescono di 5″; poi uscita ruotando di lato (`g_hsbail`), tenute al muro e primi tentativi senza muro (`g_hsfree`) fino a 5″; poi verticale libera fino a 30″. In scarico una serie in meno. Si richiude da sola se torna la protezione della spalla o il dolore supera 2/10.
+- **Tempi attesi** (ipotesi, nessuno studio su cinquantenni principianti): al muro 2-4 mesi, primi secondi senza muro 4-6 mesi, 10-30″ 9-18 mesi.
+- Progressi › Verso gli obiettivi: riquadro «Verticale (handstand)» con le 8 tappe (4 condizioni e 4 traguardi); Programma: interruttore «Obiettivo verticale (handstand)».
+- Pose nuove: `handstand`, `handstandKick`, `wristRockA`, `wristRockB`.
+- Prova: `tests/t929a.mjs`.
+
 ### Dove si trova la seduta di riserva (9.28)
 
 L'utente non trovava la riserva: nella 9.27 c'era solo un pulsante in fondo ai dettagli dell'allenamento del giorno, e solo quando si poteva usare. Ora:

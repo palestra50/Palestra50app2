@@ -1,6 +1,6 @@
 {
  "version": 1,
- "updated": "2026-12-16",
+ "updated": "2026-12-29",
  "exercises": [
   {
    "id": "g_legpress",
@@ -4492,6 +4492,238 @@
     "In sospensione completa",
     "In sospensione con tenuta di 2 s"
    ]
+  },
+  {
+   "id": "s_wristprep",
+   "name": "Preparazione dei polsi in quadrupedia",
+   "setup": [
+    "gym",
+    "home",
+    "travel"
+   ],
+   "type": "stretch",
+   "group": "Avambracci",
+   "pattern": "mobility",
+   "load": "bodyweight",
+   "kneeFriendly": true,
+   "reserve": true,
+   "primary": [
+    "Flessori dell'avambraccio",
+    "Estensori dell'avambraccio"
+   ],
+   "secondary": [],
+   "equipment": [
+    "Tappetino"
+   ],
+   "art": {
+    "frames": [
+     "wristRockA",
+     "wristRockB"
+    ],
+    "implement": null
+   },
+   "steps": [
+    "In quadrupedia, mani sotto le spalle, dita in avanti: dondola lentamente avanti e indietro portando il peso sui palmi.",
+    "Ripeti con le dita rivolte di lato e poi verso le ginocchia, sempre con poco peso.",
+    "Infine sul dorso delle mani, con pochissimo peso, e qualche apertura e chiusura dei pugni."
+   ],
+   "errors": [
+    "Caricare tutto il peso fin dall'inizio.",
+    "Forzare dove il polso fa male."
+   ],
+   "safety": [
+    "Polsi: solo nell'escursione senza dolore. Con le ginocchia dolenti, un cuscino sotto."
+   ],
+   "source": "Preparazione alla verticale: polsi in estensione sotto carico (Gatti 2022, Orthopaedic Practice 34(3):157-161: un'estensione del polso insufficiente sposta l'equilibrio e aumenta il rischio). Esercizio e dose: regola operativa dell'app"
+  },
+  {
+   "id": "s_wallflex",
+   "name": "Braccia sopra la testa con la schiena al muro",
+   "setup": [
+    "gym",
+    "home",
+    "travel"
+   ],
+   "type": "stretch",
+   "group": "Spalle",
+   "pattern": "mobility",
+   "load": "bodyweight",
+   "kneeFriendly": true,
+   "reserve": true,
+   "primary": [
+    "Gran dorsale",
+    "Deltoide anteriore"
+   ],
+   "secondary": [
+    "Trapezio inferiore"
+   ],
+   "equipment": [
+    "Muro"
+   ],
+   "art": {
+    "frames": [
+     "wallReachLow",
+     "wallReachHigh"
+    ],
+    "implement": null
+   },
+   "steps": [
+    "Schiena al muro, piedi a un piccolo passo, glutei, schiena e nuca appoggiati; costole basse.",
+    "Porta lentamente le braccia tese in avanti e in alto, pollici verso il muro, senza staccare la zona lombare.",
+    "Fermati dove la schiena vorrebbe inarcarsi o compare fastidio; torna giù lentamente."
+   ],
+   "errors": [
+    "Inarcare la schiena per arrivare al muro.",
+    "Piegare i gomiti.",
+    "Spingere oltre il dolore."
+   ],
+   "safety": [
+    "Spalla: solo nell'escursione senza dolore. È anche il test per la verticale: superato quando i pollici toccano il muro senza inarcare e senza dolore."
+   ],
+   "source": "Gatti 2022, Orthopaedic Practice 34(3):157-161: nella verticale le spalle vanno vicine a 180° di flessione; se manca mobilità il corpo compensa estendendo la colonna. Test e dose: regola operativa dell'app"
+  },
+  {
+   "id": "g_hswall",
+   "name": "Verticale al muro, pancia verso il muro",
+   "setup": [
+    "gym",
+    "home"
+   ],
+   "type": "strength",
+   "group": "Spalle",
+   "pattern": "skill",
+   "load": "time",
+   "kneeFriendly": true,
+   "reserve": true,
+   "shoulderRisk": true,
+   "primary": [
+    "Deltoide anteriore",
+    "Trapezio inferiore"
+   ],
+   "secondary": [
+    "Tricipite",
+    "Core",
+    "Avambracci"
+   ],
+   "equipment": [
+    "Muro libero",
+    "Tappetino"
+   ],
+   "art": {
+    "frames": [
+     "handstand",
+     "handstand"
+    ],
+    "implement": null
+   },
+   "steps": [
+    "Spalle al muro, mani a terra a un passo dal muro; sali con i piedi sul muro camminando all'indietro, finché la pancia è vicina al muro.",
+    "Braccia tese, spalle spinte verso le orecchie, costole basse e glutei stretti: corpo il più dritto possibile.",
+    "Scendi camminando con i piedi lungo il muro, prima che la tenuta peggiori."
+   ],
+   "errors": [
+    "Schiena inarcata a banana.",
+    "Spalle che si abbassano verso il pavimento.",
+    "Restare su fino alla fatica."
+   ],
+   "safety": [
+    "Spalla e polsi al massimo 2 su 10: se salgono, la volta dopo tenute più corte.",
+    "Bloccata finché è attiva «evita gli esercizi dolorosi per la spalla»."
+   ],
+   "source": "Hänninen et al. 2025, Science of Gymnastics Journal 17(2):259-271 (adulti non ginnasti di 18-60 anni già capaci della verticale al muro: 2 sedute a settimana per 12 settimane, equilibrio senza muro da 1,9 a 6,5 secondi in media). Gatti 2022, Orthopaedic Practice 34(3):157-161 (spalle vicine a 180° di flessione; progressione graduale). Tappe, durate e soglie: regola operativa dell'app"
+  },
+  {
+   "id": "g_hsbail",
+   "name": "Uscita dalla verticale ruotando di lato",
+   "setup": [
+    "gym",
+    "home"
+   ],
+   "type": "strength",
+   "group": "Spalle",
+   "pattern": "skill",
+   "load": "bodyweight",
+   "kneeFriendly": true,
+   "reserve": true,
+   "shoulderRisk": true,
+   "perSide": true,
+   "primary": [
+    "Deltoide anteriore"
+   ],
+   "secondary": [
+    "Core"
+   ],
+   "equipment": [
+    "Spazio libero",
+    "Tappetino"
+   ],
+   "art": {
+    "frames": [
+     "handstandKick",
+     "handstand"
+    ],
+    "implement": null
+   },
+   "steps": [
+    "Su un tappeto, in uno spazio libero: calcio basso verso la verticale, senza arrivare in alto.",
+    "Quando senti di andare oltre, sposta una mano in avanti e ruota il corpo di lato, come in una ruota, e appoggia i piedi.",
+    "Prima dalle due parti con calci bassi; si sale solo quando l'uscita è automatica."
+   ],
+   "errors": [
+    "Cadere all'indietro sulla schiena.",
+    "Calci alti prima di saper uscire."
+   ],
+   "safety": [
+    "Da imparare prima di qualunque verticale senza muro. Spalla e polsi al massimo 2 su 10."
+   ],
+   "source": "Gatti 2022, Orthopaedic Practice 34(3):157-161: prima della verticale libera serve una base sufficiente. Saper uscire ruotando di lato prima di provare senza muro: regola operativa dell'app"
+  },
+  {
+   "id": "g_hsfree",
+   "name": "Verticale libera: tentativi",
+   "setup": [
+    "gym",
+    "home"
+   ],
+   "type": "strength",
+   "group": "Spalle",
+   "pattern": "skill",
+   "load": "time",
+   "kneeFriendly": true,
+   "reserve": true,
+   "shoulderRisk": true,
+   "primary": [
+    "Deltoide anteriore",
+    "Trapezio inferiore"
+   ],
+   "secondary": [
+    "Avambracci",
+    "Core"
+   ],
+   "equipment": [
+    "Spazio libero",
+    "Tappetino"
+   ],
+   "art": {
+    "frames": [
+     "handstandKick",
+     "handstand"
+    ],
+    "implement": null
+   },
+   "steps": [
+    "Calcio controllato fino alla verticale, mani a larghezza spalle, dita aperte.",
+    "L'equilibrio si tiene con le dita e il palmo: spingi con le dita se cadi in avanti, con il palmo se torni indietro.",
+    "Registra i secondi del tentativo migliore; se vai oltre, esci ruotando di lato."
+   ],
+   "errors": [
+    "Guardare in avanti piegando il collo all'indietro.",
+    "Insistere con molti tentativi stanchi."
+   ],
+   "safety": [
+    "Solo dopo aver imparato l'uscita laterale. Spalla e polsi al massimo 2 su 10."
+   ],
+   "source": "Hänninen et al. 2025, Science of Gymnastics Journal 17(2):259-271 (adulti non ginnasti di 18-60 anni già capaci della verticale al muro: 2 sedute a settimana per 12 settimane, equilibrio senza muro da 1,9 a 6,5 secondi in media). Gatti 2022, Orthopaedic Practice 34(3):157-161 (spalle vicine a 180° di flessione; progressione graduale). Tappe, durate e soglie: regola operativa dell'app. Strategia del polso: «Biomechanical analyses of the handstand: a systematic review» (PMC12745452)"
   },
   {
    "id": "g_deadhang",

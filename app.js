@@ -64,6 +64,8 @@ const DEFAULT_STATE = {
   shoulderCare: true,      // evita gli esercizi di solito dolorosi con la tendinopatia della cuffia
   groinCare: true,         // (8.9) dolore all'inguine: evita gli esercizi che sforzano parete addominale e inguine
   pullupGoal: true,        // trazioni e muscle-up nelle sedute di forza (obiettivo del programma, dalla 6.4)
+  hsGoal: true,            // (9.29) verticale (handstand): obiettivo facoltativo, bloccato finché la spalla non è libera
+  hsTests: [],             // (9.29) test delle braccia sopra la testa al muro (mai cancellati)
   perms: {},               // ordine delle 5 sedute all'interno di ciascuna settimana
   mobilityWeeks: [],       // settimane in cui si fa solo mobilità (il programma slitta)
   sound: true,             // campanella del timer
@@ -3003,6 +3005,8 @@ function buildStrength(meta, budget) {
   // 50′ risultava più corta di quella da 45′
   const finDropped = meta.recovery || (!volProbe && ttPhase(metaDate(meta)) === 'taper');
   const reserve = (fin && budget >= 50 && !finDropped) ? FINISHER_RESERVE : 0;
+  // (9.29) verticale, quando si può: all'inizio di Forza B e C, a mente fresca
+  if (!volProbe && hsOn()) items.unshift(...hsBlock(meta, used));
   // (8) con 35 minuti i complementari vanno in superserie
   if (budget <= 35) pairSupersets(items);
   const trimmed = fitToTime(items, budget - reserve, pullTail);
@@ -3064,6 +3068,143 @@ function buildStrength(meta, budget) {
   const gLabel = meta.phase && PROG.goals[(meta.phase.ph.goals || [])[meta.tmplIdx]]
     ? PROG.goals[meta.phase.ph.goals[meta.tmplIdx]].label : '';
   return { label: tmpl.label + (meta.recovery ? ' · recupero' : meta.maint ? ' · mantenimento' : ''), type: 'strength', items, dayGoalLabel: gLabel, trimmed };
+}
+
+/* ---------------------------------------------------------------------------
+   (9.29) VERTICALE (HANDSTAND): OBIETTIVO FACOLTATIVO
+   Valutazione del 29/12/2026, accettata dall'utente: non ora, perché la
+   verticale è la posizione più impegnativa per una spalla con conflitto
+   (braccio a circa 180° di flessione sotto il peso del corpo: Gatti 2022,
+   Orthopaedic Practice 34(3):157-161) e perché fino al 30/05/2027 il tempo va
+   a trazioni, muscle-up, Spartan e Tuscany Trail. Come il muscle-up, resta
+   chiusa finché è attiva la protezione della spalla.
+   · Ora: preparazione dentro le sedute già previste (nella seduta di
+     mobilità: polsi in quadrupedia e braccia sopra la testa al muro; il plank
+     c'è già nel core). Nessuna verticale.
+   · Condizioni per iniziare (regola operativa dell'app): dal giorno dopo la
+     data delle trazioni; protezione della spalla tolta (d'accordo con il
+     fisioterapista); spalla al massimo 2 su 10 nelle ultime 6 settimane;
+     test delle braccia al muro superato da non più di 8 settimane.
+   · Poi 10-15 minuti all'inizio di due sedute di forza a settimana (Forza B
+     e C), senza sedute in più: verticale al muro fino a 60″; uscita laterale
+     e primi tentativi senza muro fino a 5″; verticale libera fino a 30″.
+     Tempi attesi (ipotesi, nessuno studio su cinquantenni principianti): al
+     muro 2-4 mesi, primi secondi senza muro 4-6 mesi, 10-30″ 9-18 mesi.
+     Dato di riferimento: adulti di 18-60 anni già capaci della verticale al
+     muro, 2 sedute a settimana per 12 settimane, da 1,9 a 6,5″ in media senza
+     muro (Hänninen et al. 2025, Science of Gymnastics Journal 17(2):259-271).
+--------------------------------------------------------------------------- */
+const HS = { painWeeks: 6, painMax: 2, testDays: 56, wall: 60, free1: 5, free2: 10, freeGoal: 30, days: [1, 2] };
+const hsOn = () => S.hsGoal !== false;
+const hsFrom = () => new Date(isoNoon((PROG.pullupBlock && PROG.pullupBlock.date) || '2027-05-30').getTime() + DAY_MS);
+function hsPain() {
+  const since = Date.now() - HS.painWeeks * 7 * DAY_MS;
+  const vals = (S.painLog || []).filter(x => x && x.part === 'shoulder' && x.ts >= since && isFinite(x.v)).map(x => +x.v);
+  (S.sessionLog || []).forEach(x => { if (x && x.ts >= since && x.feel && isFinite(x.feel.shoulder) && x.feel.shoulder !== null) vals.push(+x.feel.shoulder); });
+  const max = vals.length ? Math.max(...vals) : 0;
+  return { ok: max <= HS.painMax, max, n: vals.length };
+}
+function hsTestState() {
+  const t = (S.hsTests || []).filter(x => x && isFinite(x.ts)).slice(-1)[0];
+  return { last: t || null, ok: !!(t && t.ok && Date.now() - t.ts <= HS.testDays * DAY_MS) };
+}
+function hsGates(when) {
+  const d = when ? new Date(when) : new Date();
+  const pn = hsPain();
+  return [
+    { k: 'date', ok: d >= hsFrom(), l: `dal ${dateIt(hsFrom())}, dopo l'obiettivo delle trazioni` },
+    { k: 'care', ok: !S.shoulderCare && !painCare().shoulder, l: 'protezione della spalla tolta, d\'accordo con il fisioterapista' },
+    { k: 'pain', ok: pn.ok, l: `spalla al massimo ${HS.painMax} su 10 nelle ultime ${HS.painWeeks} settimane${pn.n ? ` (massimo segnato: ${pn.max})` : ''}` },
+    { k: 'test', ok: hsTestState().ok, l: 'braccia sopra la testa al muro senza inarcare e senza dolore' }];
+}
+const hsUnlocked = when => hsOn() && hsGates(when).every(g => g.ok);
+function hsBest(id) {
+  return (S.logs || []).filter(l => l && l.exId === id && !l.planned && !emptyLog(l)).reduce((a, l) => {
+    const rows = setRows(l);
+    const v = rows ? Math.max(0, ...rows.map(r => +r.hold || 0).filter(isFinite)) : (+l.hold || 0);
+    return Math.max(a, v);
+  }, 0);
+}
+function hsStage(when) {
+  if (!hsUnlocked(when)) return { k: 'prep', label: 'Preparazione', why: 'polsi e braccia sopra la testa nella seduta di mobilità; nessuna verticale' };
+  const w = hsBest('g_hswall'), f = hsBest('g_hsfree');
+  if (w < HS.wall) return { k: 'wall', label: 'Verticale al muro', why: `fino a ${HS.wall}″ di tenuta (ora ${w}″)`, w, f };
+  if (f < HS.free1) return { k: 'bail', label: 'Uscita e primi tentativi', why: `uscita laterale, poi i primi ${HS.free1}″ senza muro (ora ${f}″)`, w, f };
+  if (f < HS.freeGoal) return { k: 'free', label: 'Verticale libera', why: `verso ${HS.freeGoal}″ senza muro (ora ${f}″)`, w, f };
+  return { k: 'done', label: 'Obiettivo raggiunto', why: `${f}″ senza muro`, w, f };
+}
+/* blocco della verticale all'inizio di Forza B e C, quando si può */
+function hsBlock(meta, used) {
+  if (!meta.isStrength || !HS.days.includes(meta.tmplIdx) || !['gym', 'home'].includes(S.setup)) return [];
+  const date = metaDate(meta);
+  const st = hsStage(date);
+  if (st.k === 'prep' || st.k === 'done') return [];
+  const deload = meta.profile.label === 'Scarico';
+  const mk = (id, goalKey, extra) => {
+    const ex = exById(id); if (!ex || used.has(id)) return null;
+    used.add(id);
+    return Object.assign({ exId: id, goalKey, role: 'skill', block: 'handstand', note: `Verticale · ${st.label}`, baseNote: `Verticale · ${st.label}`,
+      alt: null }, dose(goalKey, meta.profile, ex), extra || {});
+  };
+  const step5 = v => Math.round(v / 5) * 5;
+  const out = [];
+  if (st.k === 'wall') out.push(mk('g_hswall', 'handstand', { sets: 3, hold: clampN(step5(st.w + 5), 15, HS.wall) }));
+  if (st.k === 'bail') {
+    out.push(mk('g_hsbail', 'handstandBail', { sets: 2, reps: 3, perSide: true }));
+    out.push(mk('g_hswall', 'handstand', { sets: 2, hold: HS.wall }));
+    out.push(mk('g_hsfree', 'handstand', { sets: 4, hold: HS.free1, rest: 60 }));
+  }
+  if (st.k === 'free') {
+    out.push(mk('g_hsbail', 'handstandBail', { sets: 1, reps: 2, perSide: true }));
+    out.push(mk('g_hsfree', 'handstand', { sets: 6, hold: clampN(step5(st.f + 5), HS.free1, HS.freeGoal), rest: 60 }));
+  }
+  const res = out.filter(Boolean);
+  if (deload) res.forEach(it => { it.sets = Math.max(1, it.sets - 1); });
+  return res;
+}
+/* preparazione nella seduta di mobilità, finché la verticale è chiusa */
+function hsPrepItems(meta, used) {
+  if (!hsOn() || hsUnlocked(metaDate(meta))) return [];
+  return ['s_wristprep', 's_wallflex'].map(id => exById(id)).filter(e => e && e.setup.includes(S.setup) && !used.has(e.id)).map(e => {
+    used.add(e.id);
+    return { exId: e.id, note: 'Preparazione alla verticale', goalKey: 'mobility', alt: { patterns: ['mobility'], types: ['stretch'] }, ...dose('mobility', meta.profile, e) };
+  });
+}
+function hsTileHtml() {
+  const st = hsStage(), gates = hsGates();
+  const chip = st.k === 'done' ? 'done' : st.k === 'prep' ? (S.shoulderCare ? 'locked' : 'nodata') : 'ontrack';
+  const steps = gates.map(g => ({ l: g.k === 'date' ? `dal ${dateIt(hsFrom())}` : g.k === 'care' ? 'via libera spalla' : g.k === 'pain' ? `spalla ≤ ${HS.painMax}/10` : 'test al muro', ok: g.ok }))
+    .concat([{ l: `${HS.wall}″ al muro`, ok: (st.w || hsBest('g_hswall')) >= HS.wall }, { l: `${HS.free1}″ senza muro`, ok: hsBest('g_hsfree') >= HS.free1 },
+             { l: `${HS.free2}″`, ok: hsBest('g_hsfree') >= HS.free2 }, { l: `${HS.freeGoal}″`, ok: hsBest('g_hsfree') >= HS.freeGoal }]);
+  const reached = steps.findIndex(x => !x.ok);
+  return `<div class="goal" data-goal="hs">
+    <div class="goal-h"><b>Verticale (handstand)</b>${goalChip(chip)}</div>
+    <div class="small muted">Facoltativo · tappa: <b>${esc(st.label)}</b> — ${esc(st.why)}</div>
+    <ol class="goalsteps">${steps.map((x, i) => `<li class="${x.ok ? 'ok' : i === reached ? 'now' : ''}"><span>${i + 1}</span>${esc(x.l)}</li>`).join('')}</ol>
+  </div>`;
+}
+function openHsGoal() {
+  const st = hsStage(), gates = hsGates(), t = hsTestState();
+  openModal(`<h2>Verticale (handstand)</h2>
+    <p class="small">Tappa: <b>${esc(st.label)}</b> — ${esc(st.why)}.</p>
+    <h3>Per iniziare</h3>
+    <ul class="small">${gates.map(g => `<li>${g.ok ? '✓' : '○'} ${esc(g.l)}</li>`).join('')}</ul>
+    <p class="small muted">Fino ad allora nessuna verticale: nella seduta di mobilità ci sono la preparazione dei polsi e le braccia sopra la testa al muro, e nelle sedute di forza il plank. Il motivo è la spalla: nella verticale il braccio arriva vicino a 180° sotto il peso del corpo, e chi ha dolore tende a compensare caricando di più l'articolazione.</p>
+    <h3>Dopo</h3>
+    <p class="small">10-15 minuti all'inizio di Forza B e Forza C, senza sedute in più: verticale al muro fino a ${HS.wall}″, poi uscita laterale e primi ${HS.free1}″ senza muro, poi verticale libera fino a ${HS.freeGoal}″.</p>
+    <p class="small muted">Tempi attesi (stima, non esistono studi su cinquantenni principianti): al muro 2-4 mesi, primi secondi senza muro 4-6 mesi, 10-30 secondi 9-18 mesi. In uno studio su adulti di 18-60 anni già capaci della verticale al muro, dopo 12 settimane a due sedute la media senza muro è passata da circa 2 a 6,5 secondi (Hänninen et al. 2025).</p>
+    <h3>Test delle braccia al muro</h3>
+    <p class="small">Schiena al muro, piedi a un piccolo passo, glutei, schiena e nuca appoggiati. Porta le braccia tese in alto: è superato se i pollici toccano il muro sopra la testa senza staccare la zona lombare e senza dolore alla spalla. Vale ${Math.round(HS.testDays / 7)} settimane.</p>
+    ${t.last ? `<p class="small muted">Ultimo test: ${dateIt(t.last.ts)} · ${t.last.ok ? 'superato' : 'non ancora'}${t.last.ok && !t.ok ? ' (scaduto: rifallo)' : ''}.</p>` : ''}
+    <div class="row" style="gap:8px;margin:8px 0">
+      <button class="btn secondary" id="hsOk">Superato</button>
+      <button class="btn ghost" id="hsNo">Non ancora</button>
+    </div>
+    <button class="btn ghost" id="hsClose" style="margin-top:6px">Chiudi</button>`);
+  const rec = ok => { S.hsTests = (S.hsTests || []).concat([{ ts: Date.now(), ok }]); planCache = null; save(); closeModal(() => { showToast(`<div><b>Test registrato</b><br><span class="small">${ok ? 'Superato' : 'Non ancora: si riprova più avanti'}.</span></div>`); renderProg && renderProg(); }); };
+  $('#hsOk').onclick = () => rec(true);
+  $('#hsNo').onclick = () => rec(false);
+  $('#hsClose').onclick = () => closeModal();
 }
 
 /* ---------------------------------------------------------------------------
@@ -3336,6 +3477,7 @@ function buildStretch(meta, budget) {
       const ex = pickFrom(stat, rot + i, used);
       if (ex) items.push({ exId: ex.id, note: '', goalKey: 'stretch', alt: stretchAlt(tmpl.staticGroups.slice()), ...dose('stretch', meta.profile, ex) });
     }
+    items.splice(tmpl.dynamic, 0, ...hsPrepItems(meta, used));   // (9.29)
     label = tmpl.label;
     order = tmpl.staticGroups.slice();
   } else {
@@ -3353,6 +3495,7 @@ function buildStretch(meta, budget) {
       const ex = pickFrom(dynSorted.filter(e => e.group === g && !used.has(e.id)), rot, used) || pickFrom(dynSorted.filter(e => !used.has(e.id)), rot, used);
       if (ex) items.push({ exId: ex.id, note: 'Riscaldamento', goalKey: 'mobility', alt: { patterns: ['mobility'], types: ['stretch'] }, ...dose('mobility', meta.profile, ex) });
     }
+    items.push(...hsPrepItems(meta, used));   // (9.29) preparazione alla verticale
     const nStat = tmpl.count + 2;
     for (let i = 0; i < Math.min(nStat, order.length); i++) {
       const ex = needPick(allStat, order[i], rot, used, painOn);
@@ -5523,7 +5666,8 @@ let sessMemo = new Map(), sessMemoKey = null;
 function planSignature() {
   return [S.programId, S.setup, S.setup === 'travel' ? travelGear().join('+') : '', S.durPref || 45, S.finisher || '', S.finisherHome || '', S.kneeCare, S.shoulderCare, !!S.groinCare, S.tuscany !== false,
           S.pullupGoal, JSON.stringify(S.pullSelf || null), S.week6From || 0, logsRev, (S.mobilityWeeks || []).join('.'),
-          JSON.stringify(S.perms || {}), JSON.stringify(S.sessPick || {}), spSig(), painSig()].join('|');
+          JSON.stringify(S.perms || {}), JSON.stringify(S.sessPick || {}), spSig(), painSig(),
+          hsOn() ? 'hs' + (S.hsTests || []).length + (hsPain().ok ? 'p' : '') : ''].join('|');   // (9.29)
 }
 function sessionFor(idx, kind) {
   const sig = planSignature();
@@ -6866,6 +7010,8 @@ function goalsHtml() {
       <div class="small muted">Grafico: durata di ogni uscita in minuti, fino all'uscita più lunga prevista (${fmtMin(goalMin)}) prima dello scarico del ${dateIt(isoNoon(tt.taperFrom))}.</div>
     </div>`);
   }
+  // (9.29) verticale, obiettivo facoltativo
+  if (hsOn()) { try { blocks.push(hsTileHtml()); } catch (e) { console.warn(e); } }
   if (!blocks.length) return '';
   return `<div class="card goals" id="goalsCard">
     <h2>Verso gli obiettivi</h2>
@@ -6928,7 +7074,7 @@ function renderProg() {
 
   document.querySelectorAll('[data-goal]').forEach(el => el.onclick = () => {
     const k = el.dataset.goal;
-    if (k === 'pull') openPullGoal(); else if (k === 'spartan') openSpartan(); else if (k === 'tuscany') openTuscany();
+    if (k === 'pull') openPullGoal(); else if (k === 'spartan') openSpartan(); else if (k === 'tuscany') openTuscany(); else if (k === 'hs') openHsGoal();
   });
   document.querySelectorAll('[data-prog]').forEach(el => el.onclick = () => {
     const k = el.dataset.prog;
@@ -7576,23 +7722,39 @@ function applyExercise(item, sess, ex) {
   item.sets = d.sets; item.reps = d.reps; item.rest = d.rest;
   item.hold = d.hold; item.perSide = d.perSide; item.source = d.source;
   item.goal = d.goal; item.goalLabel = d.goalLabel; item.rpe = d.rpe;
-  // (9.1) se il sostituto chiede più tempo (per esempio un lato alla volta),
-  // si riducono tenute o ripetizioni di questo esercizio fino a rientrare
+  // (9.1) se il sostituto chiede più tempo (per esempio un lato alla volta)
+  // bisogna rientrare nel tempo scelto. (9.30) Prima si toglie il tempo in più
+  // agli altri esercizi ancora da fare (tenute oltre i 30″, poi tenute oltre
+  // la dose minima di 2 per muscolo), così l'esercizio scelto mantiene le
+  // stesse tenute per lato di quello previsto; solo se non basta si riduce
+  // anche lui, e per ultimo si scende sotto la dose minima negli altri.
   if (item.alt && item.alt.keepDose && sess && sess.budget && sess.items) {
-    for (let k = 0; k < 12 && estimateMinutes(sess.items) > sess.budget; k++) {
+    const over = () => estimateMinutes(sess.items) > sess.budget;
+    const live = typeof current !== 'undefined' && current && current.sess === sess ? current : null;
+    const others = sess.items.map((o, i) => ({ o, i })).filter(({ o, i }) => o !== item && o.goal === 'stretch' &&
+      !(live && (i < live.pos || (live.setsDone || [])[i] > 0))).reverse().map(x => x.o);
+    const unit = o => (o.perSide ? 2 : 1);
+    for (const o of others) { if (!over()) break; if (o.hold > 30) o.hold = 30; }
+    for (const o of others) { while (over() && o.sets > 2 * unit(o)) o.sets -= unit(o); }
+    // poi un giro in meno ai movimenti dinamici ancora da fare (riscaldamento)
+    sess.items.forEach((o, i) => { o._i = i; });
+    const dyn = sess.items.filter(o => o !== item && o.goal === 'mobility' && !(live && (o._i < live.pos || (live.setsDone || [])[o._i] > 0))).reverse();
+    sess.items.forEach(o => { delete o._i; });
+    for (const o of dyn) { if (over() && o.sets > unit(o)) o.sets -= unit(o); }
+    for (let k = 0; k < 3 && over(); k++) for (const o of dyn) { if (over() && o.reps > 6) o.reps = Math.max(6, o.reps - 2); }
+    // se ancora non basta e la seduta non è cominciata: un movimento dinamico
+    // in meno (ne restano almeno due), dall'ultimo
+    if (!live) for (const o of dyn) {
+      if (!over() || sess.items.filter(x => x.goal === 'mobility').length <= 2) break;
+      sess.items.splice(sess.items.indexOf(o), 1);
+    }
+    for (let k = 0; k < 12 && over(); k++) {
       if (item.goal === 'stretch' && item.hold > 30) item.hold = 30;
-      else if (item.sets > (item.perSide ? 2 : 1)) item.sets -= item.perSide ? 2 : 1;
+      else if (item.sets > unit(item)) item.sets -= unit(item);
       else if (item.reps > 4) item.reps = Math.max(4, item.reps - 2);
       else break;
     }
-    // ancora oltre: una tenuta in meno agli esercizi che restano da fare, dall'ultimo
-    const live = typeof current !== 'undefined' && current && current.sess === sess ? current : null;
-    for (let i = sess.items.length - 1; i >= 0 && estimateMinutes(sess.items) > sess.budget; i--) {
-      const o = sess.items[i];
-      if (o === item || o.goal !== 'stretch' || (live && (i < live.pos || (live.setsDone || [])[i] > 0))) continue;
-      if (o.hold > 30) o.hold = 30;
-      if (estimateMinutes(sess.items) > sess.budget && o.sets > (o.perSide ? 2 : 1)) o.sets -= o.perSide ? 2 : 1;
-    }
+    for (const o of others) { if (over() && o.sets > unit(o)) o.sets -= unit(o); }
   }
   if (item.ss && sess && sess.items) finalizeSupersets(sess.items, { noMove: true });   // la nota del compagno cita il nuovo nome
   return true;
@@ -11505,6 +11667,8 @@ function renderSettings() {
         movimento non ti dà dolore, togli la spunta e torna disponibile.</p>
       <div class="switch"><span>Obiettivo trazioni e muscle-up<br><span class="small muted">15 trazioni pulite di fila e 2 muscle-up a fine programma: lavoro per tappe dopo i due esercizi principali, test dopo ogni scarico, sospensione in chiusura se resta tempo. Dettagli in Progressi.</span></span>
         <input type="checkbox" id="pullChk" ${S.pullupGoal ? 'checked' : ''}></div>
+      <div class="switch"><span>Obiettivo verticale (handstand)<br><span class="small muted">Facoltativo. Fino al ${dateIt(hsFrom())} e finché è attiva la protezione della spalla: solo preparazione (polsi e braccia sopra la testa) nella seduta di mobilità. Poi 10-15 minuti all'inizio di Forza B e C. Dettagli in Progressi.</span></span>
+        <input type="checkbox" id="hsChk" ${hsOn() ? 'checked' : ''}></div>
       ${SP() ? `<div class="switch"><span>Preparazione Spartan Race<br><span class="small muted">Sprint di ${esc(SP().place)}, ${spDateText()} (preparazione ancorata ad aprile, poi si migliora): burpees e sospensione nella seduta a intervalli, camminata da dicembre (salita sul tapis roulant, all'aperto solo in piano) e corsa-camminata settimanale in piano dal ${dateIt(isoNoon(SP().runFrom))}, Spartan Race check dopo ogni scarico. Forza A, B e C invariate. Dettagli in Progressi.</span></span>
         <input type="checkbox" id="spChk" ${S.spartan !== false ? 'checked' : ''}></div>` : ''}
       ${TT() ? `<div class="switch"><span>Preparazione Tuscany Trail<br><span class="small muted">${dateIt(isoNoon(TT().event))}-${dateIt(isoNoon(TT().eventEnd))}: uscita in mountain bike ogni domenica, seduta a intervalli sulla bici da spinning, scarico pre-gara di due settimane. Dettagli in Progressi.</span></span>
@@ -11643,6 +11807,7 @@ function renderSettings() {
   $('#themeSel').onchange = e => { S.theme = e.target.value; save(); applyLook(); };
   document.querySelectorAll('[data-unavoid]').forEach(b => b.onclick = () => { S.avoid = Object.assign({}, S.avoid); delete S.avoid[b.dataset.unavoid]; planCache = null; save(); renderSettings(); });
   $('#pullChk').onchange = e => { S.pullupGoal = e.target.checked; planCache = null; save(); };
+  $('#hsChk').onchange = e => { S.hsGoal = e.target.checked; planCache = null; save(); };
   if ($('#spChk')) $('#spChk').onchange = e => { S.spartan = e.target.checked; planCache = null; save(); };
   if ($('#ttChk')) $('#ttChk').onchange = e => { S.tuscany = e.target.checked; planCache = null; save(); };
   $('#finSel').onchange = e => { S.finisher = e.target.value; planCache = null; save(); };
